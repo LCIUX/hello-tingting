@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#06080F">
+<meta name="theme-color" content="#04070F">
 <title>Merry Christmas, 听听 · 一棵能拖的树</title>
 <!-- DESIGN.md 实现：v2.0 —— **单屏、禁滚动、无正文**；互动只剩"拖树轨道 + 双指缩放 + 点树脉冲 + BGM"（§4/§4.3/§4.4/§7）。
 <!-- v1.9 的六屏版本（时间线/信纸/心形照片墙/新年签/彩蛋/摇一摇/烟花/祝福语）已整块删除，快照在 tools/legacy/index.v1.9.html。
@@ -13,12 +13,12 @@
 :root{
   color-scheme: dark;
   /* ---- §6.3 意图色板（全页唯一取色来源）---- */
-  --bg:#06080F; --bg-warm:#0A0705;
-  --dust-gold:#DFAF72; --star-cool:#E8EDFB;
-  --tree-warm:#EDE0DC; --tree-cool:#E3D2E6;
-  --spark:#FFF3E6; --ink:#F4F1E8; --gold:#E9C46A;
-  --scrim-34:rgba(6,8,15,.34); --scrim-62:rgba(6,8,15,.62);
-  --scrim-70:rgba(6,8,15,.70); --scrim-78:rgba(6,8,15,.78);
+  --bg:#04070F; --bg-ice:#040812;
+  --dust-ice:#9CC9F5; --star-cool:#E4EEFF;
+  --tree-ice:#DCEBFF; --tree-cool:#9FC6F2;
+  --spark:#F2F8FF; --ink:#EEF4FF; --ice:#A9D4FF;
+  --scrim-34:rgba(4,7,15,.34); --scrim-62:rgba(4,7,15,.62);
+  --scrim-70:rgba(4,7,15,.70); --scrim-78:rgba(4,7,15,.78);
   /* §12.2 排版尺度（v1.5 依 §6.0 下调标题）。v2.0 起只剩两处文字，--vh 随六屏一起删 */
   --fs-h1:clamp(21px,5.6vw,30px);
   --fs-body:clamp(16px,4.2vw,21px);
@@ -44,7 +44,6 @@ body{
 /* 标题/拼字/信纸：手写体（§10，子集化） */
 @font-face{font-family:"XMasTitle";src:url("assets/fonts/xmas-title.woff2") format("woff2");font-weight:400;font-display:block}
 @font-face{font-family:"XMasFlower";src:url("assets/fonts/xmas-flower.woff2") format("woff2");font-weight:600;font-display:swap}
-.hand{font-family:"XMasTitle",-apple-system,"PingFang SC",serif}
 .flower{font-family:"XMasFlower",cursive}
 
 /* 全屏固定 canvas（星野/雪/树/粒子都在这一张上，§4 过渡丝滑点的实现基础） */
@@ -54,17 +53,8 @@ body{
 #sky{position:fixed;inset:0;width:100%;height:100%;z-index:1;display:block;pointer-events:none}
 .hasgl #sky{background:transparent}
 
-/* v2.0：#stage 是唯一的 UI 层，负责安全区内缩（§12.1），canvas 仍铺到刘海区。
-   pointer-events:none —— 空白处不吃事件，拖动/点树才拿得到 pointer；按钮自己再打开。 */
-#stage{
-  position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;
-  justify-content:flex-end;align-items:center;pointer-events:none;
-  padding:calc(var(--sa-t) + 8px) var(--sa-r) calc(var(--sa-b) + 26px) var(--sa-l);
-}
-
 /* ---- §12.3 文字可读性：四档 scrim + 阴影 ---- */
-.tshadow{text-shadow:0 1px 2px rgba(0,0,0,.55),0 0 12px rgba(6,8,15,.85)}
-.scrim34{background:var(--scrim-34);border-radius:14px;padding:.5em .8em}
+.tshadow{text-shadow:0 1px 2px rgba(0,0,0,.55),0 0 12px rgba(4,7,15,.85)}
 .scrim62{background:var(--scrim-62);border-radius:16px;padding:.9em 1.1em;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .scrim70{background:var(--scrim-70);border-radius:14px;padding:.55em .85em}
 .scrim78{background:var(--scrim-78);border-radius:14px;padding:.55em .85em}
@@ -87,10 +77,6 @@ body{
 #music.playing svg{animation-play-state:running}
 #music.playing{opacity:1}
 @keyframes spin{to{transform:rotate(360deg)}}
-/* ---- 唯一的引导语（v2.0：文案换成拖树提示，首次成功拖拽后淡出且不再回来）---- */
-#tapHint{font-size:var(--fs-body);opacity:0;transition:opacity .9s;line-height:1.7;text-align:center}
-#tapHint.on{opacity:.92}
-
 /* 降级：减弱动画（§12.4） */
 @media (prefers-reduced-motion:reduce){
   #music svg{animation:none}
@@ -109,10 +95,6 @@ body{
   </svg>
 </div>
 
-<div id="stage">
-  <div id="tapHint" class="scrim34 tshadow"><span class="hand">按住树拖一拖看看</span></div>
-</div>
-
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
 <script src="content.js?v=2.6.1"></script>
@@ -124,8 +106,8 @@ body{
    =========================================================================== */
 const X = window.XMAS || {};
 const COL = {
-  bg:[6,8,15], dust:[223,175,114], starCool:[232,237,251],
-  warm:[237,224,220], cool:[227,210,230], spark:[255,243,230], gold:[233,196,106]
+  bg:[4,7,15], dust:[156,201,245], starCool:[228,238,255],
+  ice:[222,236,255], deep:[150,190,245], spark:[242,248,255], glow:[168,212,255]
 };
 const Q = new URLSearchParams(location.search);   // 调试参数：?stage=&grade=&hold=&only=
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches && X.enable?.reducedMotion !== 'force';
@@ -180,12 +162,12 @@ function sprites(){
   // §6.0/§6.2：亮部要"极小而极亮"，全画面亮像占比目标 1%–2.5% → 星点半径压小
   SP.starC = makeSprite(COL.starCool, 0.62*DPR, true);
   SP.starW = makeSprite(COL.dust,   0.75*DPR, true);
-  SP.treeA = makeSprite(COL.warm,   2.2*DPR);
-  SP.treeB = makeSprite(COL.cool,   2.2*DPR);
-  SP.gold  = makeSprite(COL.gold,   1.25*DPR);
+  SP.treeA = makeSprite(COL.ice,    2.2*DPR);
+  SP.treeB = makeSprite(COL.deep,   2.2*DPR);
+  SP.glow  = makeSprite(COL.glow,   1.25*DPR);
   SP.snow  = makeSprite([240,244,255], 0.95*DPR, true);
   SP.word  = makeSprite(COL.spark,  GD().r*DPR);
-  SP.wordW = makeSprite(COL.warm,   GD().r*DPR);
+  SP.wordW = makeSprite(COL.ice,    GD().r*DPR);
   SP.starBig = makeSprite(COL.spark, 5.2*DPR);
 }
 
@@ -498,16 +480,14 @@ function advance(now){
 }
 function finishIntro(now){
   SM.state='ready'; SM.stageStart = now||performance.now();
-  setHint(X.hint || '按住树拖一拖看看');
   document.getElementById('corner').classList.add('on');
   SM.targets = null; SM.targetKind = 'dissolve';
 }
-/* 直接落到终态：树已经长好，引导语就是拖树提示，不播任何开场动画。
+/* 直接落到终态：树已经长好，不播任何开场动画。
    与 finishIntro 的差别：这里不 seed 粒子（池子是空的，没有东西要 dissolve）。 */
 function goDirect(){
   SM.state = 'ready'; SM.stageStart = performance.now();
   SM.targets = null; SM.targetKind = 'none';
-  setHint(X.hint || '按住树拖一拖看看');
   document.getElementById('corner').classList.add('on');
   if (GL) GL.setIntro(1);              // 不播螺旋生长，第一帧就是终态
 }
@@ -529,20 +509,12 @@ function goGrow(){
 function finishGrow(now){
   SM.state = 'ready'; SM.stageStart = now || performance.now(); growP = 1;
   if (GL) { GL.setIntro(1); if (GL.setIntroYaw) GL.setIntroYaw(0); }
-  setHint(X.hint || '按住树拖一拖看看');
   document.getElementById('corner').classList.add('on');
 }
 function growTick(now){
   if (SM.state !== 'grow') { growP = 1; return; }
   growP = Math.min(1, (now - SM.stageStart) / GROW_MS);
   if (growP >= 1) finishGrow(now);
-}
-/* 页面唯一的一处运行时文案改动：底部引导语（v2.0 起全站只剩 corner + hint 两处文字，§4 裁决 3） */
-function setHint(text){
-  const el = document.getElementById('tapHint');
-  el.innerHTML = '<span class="hand">' + String(text).replace(/[<>&]/g,
-    c => ({'<':'&lt;','>':'&gt;','&':'amp;'})[c]) + '</span>';
-  el.classList.add('on');
 }
 function fastForward(){
   SM.fast = true;
@@ -603,7 +575,7 @@ function drawTree(t, alpha){
     const crest = p.haze ? 0 : Math.pow(Math.max(0, -Math.sin(a)), 1.5);   // 亮带跟着转
     const base = p.haze ? 0.028 : (0.056 + 0.260*crest);   // 定标依据见 §6.2「形状内亮像密度」，不是全屏占比
     ctx.globalAlpha = Math.min(1, alpha*ap*(base + 0.07*Math.sin(t*0.002+p.ph)));
-    const sp = p.light ? SP.gold : (p.haze ? SP.starC : (p.u>0.55?SP.treeA:SP.treeB));
+    const sp = p.light ? SP.glow : (p.haze ? SP.starC : (p.u>0.55?SP.treeA:SP.treeB));
     const R = sp.__r, k = p.light?1.5:1;
     ctx.drawImage(sp, x-R*k/DPR, y-R*k/DPR, sp.width/DPR*k, sp.height/DPR*k);
   }
@@ -817,7 +789,7 @@ function loop(now){
   ctx.clearRect(0,0,cv.width,cv.height);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   if (GL) { glTick(now, dt); }                       // GL 在跑：2D 这张保持透明
-  else { ctx.fillStyle = 'rgb(6,8,15)'; ctx.fillRect(0,0,W,H); }
+  else { ctx.fillStyle = 'rgb(4,7,15)'; ctx.fillRect(0,0,W,H); }
 
   if (ONLY !== 'word' && !GL) { drawStars(t); drawDust(t); }
   // 树在开场后常驻；屏1 之外随滚动淡出（这里用滚动进度近似）
@@ -888,7 +860,7 @@ const ORB = {                                   // 2D 降级路径的伪轨道�
 if (reduce) ORB.spin = 0;                       // 减弱动画：不自转，但**拖拽照给**（§12.4）
 const OB2 = { yawPx:0.0065, pitchPx:0.0048, tiltMin:-0.08, tiltMax:0.10, zMin:0.72, zMax:1.30 };
 const ptr = new Map();   // pointerId → {x0,y0,x,y,disp,touch,tm}
-let pinchBase = 0, hintGone = false, movedTotal = 0;
+let pinchBase = 0;
 
 /* 与 GL 版同一件事：只写 `phase += (tPhase-phase)*k` 的话，甩一下欠的账会在接下来几帧
    一次性吐出来，连着甩就"越转越快"。所以这里也上两条封顶——每帧最多走 rateMax，
@@ -1154,7 +1126,7 @@ function drawFocusOverlay(){
   const rad = Math.min(w, h) * 0.055, A = 'source-over';
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = Math.round(26 * W / 390); ctx.shadowOffsetY = 10;
-  roundPath(ctx, x, y, w, h, rad); ctx.fillStyle = 'rgb(8,10,18)'; ctx.fill();
+  roundPath(ctx, x, y, w, h, rad); ctx.fillStyle = 'rgb(6,10,20)'; ctx.fill();
   ctx.restore();
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
   roundPath(ctx, x, y, w, h, rad); ctx.clip();
@@ -1162,13 +1134,13 @@ function drawFocusOverlay(){
   ctx.restore();
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
   roundPath(ctx, x, y, w, h, rad);
-  ctx.strokeStyle = 'rgba(255,222,164,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = 'rgba(176,216,255,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
   /* 日期压在卡片**下面**而不是照片里：截图本身到处是 UI，字叠上去就成了噪点 */
   if (rec.date){
     const fs = Math.round(cl(W * 0.036, 12, 17));
     ctx.font = '600 ' + fs + 'px "XMasFlower",-apple-system,sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(255,243,230,.62)';
+    ctx.fillStyle = 'rgba(232,242,255,.62)';
     /* 日期压在卡片**下面**而不是照片里：截图本身到处是 UI，字叠上去就成了噪点。
        横图落到字带上方时下面那条缝只够卡片自己喘气，日期就翻到卡片上头去。 */
     const dy = bx.dateAbove ? y - Math.round(H * 0.022) : y + h + Math.round(H * 0.016);
@@ -1217,7 +1189,7 @@ function drawPhotos2D(t, dt){
     ctx.drawImage(o.r.img, (o.r.img.naturalWidth - sw) / 2, (o.r.img.naturalHeight - sh) / 2, sw, sh,
                   rc.x - rc.w / 2, rc.y - rc.h / 2, rc.w, rc.h);
     ctx.restore();
-    ctx.strokeStyle = f ? 'rgba(255,224,170,.72)' : 'rgba(255,219,160,.42)';
+    ctx.strokeStyle = f ? 'rgba(186,222,255,.72)' : 'rgba(170,210,250,.42)';
     ctx.lineWidth = f ? 1.6 : 1.1; ctx.stroke();
   }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
@@ -1260,8 +1232,6 @@ function goTextMode(on){
     if (on && word2D){ seed(Math.min(1400, POOL_MAX)); SM.targets = word2D.pts; SM.targetKind = 'word'; }
     else if (!on){ SM.targets = null; SM.targetKind = 'dissolve'; }
   }
-  const hint = document.getElementById('tapHint');
-  if (on) hint.classList.remove('on');                     // 已经开始玩了，引导语就该让位
 }
 
 function onTap(cx, cy){
@@ -1288,13 +1258,6 @@ function onTap(cx, cy){
   if (hit){ spark2D(cx, cy); goTextMode(true); }
   lastPulse = { gl:0, hit, x:Math.round(cx), y:Math.round(cy) };
 }
-/* 引导语：首次**成功**拖够 12px 后淡出，且不再回来（§4 裁决 3 / CHECKLIST 9.12） */
-function fadeHint(){
-  if (hintGone) return;
-  if (movedTotal < 12) return;
-  hintGone = true;
-  document.getElementById('tapHint').classList.remove('on');
-}
 
 /* ---------- 输入层：Pointer Events 优先，touch / mouse 兜底 ----------
    为什么两套都挂：某些内核（老 X5、部分 webview、以及被省电/无障碍策略干预的页面）会把
@@ -1319,7 +1282,6 @@ function iMove(id, x, y){
   const dx = x - p.x, dy = y - p.y;
   p.x = x; p.y = y;
   p.disp = Math.hypot(x - p.x0, y - p.y0);
-  movedTotal += Math.hypot(dx, dy);
   if (ptr.size >= 2){                             // 双指 = 缩放，这一帧不转树（源项目也分开）
     const [a,b2] = [...ptr.values()];
     const d = Math.hypot(a.x-b2.x, a.y-b2.y);
@@ -1328,7 +1290,6 @@ function iMove(id, x, y){
     return;
   }
   if (OB.drag !== false) onDrag(dx, dy, p.touch);
-  fadeHint();
 }
 function iUp(id, x, y, isTap){
   const p = ptr.get(id); if (!p) return;
@@ -1446,11 +1407,10 @@ $('#music').addEventListener('click', (e)=>{
 });
 
 /* ===========================================================================
-   页面仅有的两处文字（§4 裁决 3）。六屏的 fillContent()/esc()/两级图片加载随正文删除。
+   页面仅剩的一处文字：左上角标。六屏的 fillContent()/esc()/两级图片加载随正文删除。
    =========================================================================== */
 function fillChrome(){
   $('#corner').textContent = X.corner || 'Merry Christmas';
-  $('#tapHint').innerHTML = '<span class="hand">' + String(X.hint || '按住树拖一拖看看') + '</span>';
 }
 
 /* ---------- §5.1 字体就绪门控：拼字采样必须等字体 ---------- */
@@ -1482,7 +1442,6 @@ function runStageDebug(st){
   seed(2200); SM.state = st; SM.stageStart = performance.now();
   SM.hold = !!Q.get('hold'); setTarget(st);
   document.getElementById('corner').classList.add('on');
-  document.getElementById('tapHint').classList.add('on');
 }
 
 /* ---------- 粒子播种：开场从散星开始 ---------- */
@@ -1518,7 +1477,7 @@ loadFonts().then(ok=>{
     return;
   }
   if (SM.state==='idle') setTarget('sparks');
-  if (reduce){ seed(0); finishIntro(); $('#tapHint').classList.remove('on'); }
+  if (reduce){ seed(0); finishIntro(); }
   // 调试：直接落到某一幕（弹簧需要时间收敛，截图时给足预算）
   const st = Q.get('stage');
   if (st === 'ready') finishIntro();
@@ -1526,7 +1485,6 @@ loadFonts().then(ok=>{
 });
 if (INTRO_MODE === 'chain'){
   setTarget('sparks');
-  if (!reduce) setHint('轻触任意处，拆开这份礼物');    // chain 的 idle 门还是要有个说法（v2.0 起 direct 不演）
 }
 resize();            // visualViewport 首帧可能还没落定，启动时再量一次
 requestAnimationFrame(loop);
