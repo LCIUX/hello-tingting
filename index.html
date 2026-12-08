@@ -161,19 +161,29 @@ html.rotl #corner{
   top:calc(var(--sa-t) + 10px);font-size:clamp(26px,10vh,46px)
 }
 /* [v2.9] 文字模式照片墙（右 3/5）：原生移植 React Bits DriftWall ——
-   列竖直漂移（相邻列反向）、透视倾斜、指针视差、悬停浮起去暗、边缘溶入背景。 */
+   列竖直漂移（相邻列反向）、透视倾斜、指针视差、悬停浮起去暗、边缘溶入背景。
+   [v2.11] 容器不再 left:40% 一刀切：它铺满全屏，平面中心放在 62%，越到文字区的那几列
+   靠横向遮罩渐隐——照片能飘到字这边，但字那一带只剩两三成不透明度，不挡读字。 */
 #wall{
-  position:fixed;z-index:2;left:40%;top:0;right:0;bottom:0;overflow:hidden;
+  position:fixed;z-index:2;left:0;top:0;right:0;bottom:0;overflow:hidden;
   pointer-events:none;opacity:0;transition:opacity .7s ease;
-  -webkit-mask-image:radial-gradient(ellipse 84% 90% at 50% 48%,#000 42%,transparent 100%);
-  mask-image:radial-gradient(ellipse 84% 90% at 50% 48%,#000 42%,transparent 100%)
+  -webkit-mask-image:
+    linear-gradient(90deg,transparent 4%,rgba(0,0,0,.20) 18%,rgba(0,0,0,.55) 32%,#000 46%,#000 86%,rgba(0,0,0,.5) 95%,transparent 100%),
+    linear-gradient(180deg,transparent 0%,#000 9%,#000 91%,transparent 100%);
+  mask-image:
+    linear-gradient(90deg,transparent 4%,rgba(0,0,0,.20) 18%,rgba(0,0,0,.55) 32%,#000 46%,#000 86%,rgba(0,0,0,.5) 95%,transparent 100%),
+    linear-gradient(180deg,transparent 0%,#000 9%,#000 91%,transparent 100%);
+  -webkit-mask-composite:source-in;mask-composite:intersect
 }
 #wall.on{opacity:1;pointer-events:auto}
+#wall.on.dim{opacity:.2}
 /* 透视必须关在 .stage 里：把 perspective 直接挂在 #wall 上会让 preserve-3d 的子层
-   逃出 overflow/mask 的裁剪（Chromium 实测平板从 512px 一直画到 300px，压住左边的字）。 */
-#wall .stage{position:absolute;inset:0;perspective:1200px;perspective-origin:50% 50%}
+   逃出 overflow/mask 的裁剪（Chromium 实测平板从 512px 一直画到 300px，压住左边的字）。
+   [v2.11] perspective-origin 跟着平面中心走（62%），不然整屏容器会把灭点拽回屏幕正中，
+   平面被扭成"从左边斜着看过去"。 */
+#wall .stage{position:absolute;inset:0;perspective:1200px;perspective-origin:62% 50%}
 #wall .plane{
-  position:absolute;left:50%;top:50%;display:flex;flex-direction:row;
+  position:absolute;left:62%;top:50%;display:flex;flex-direction:row;
   transform-style:preserve-3d;transform-origin:50% 50%;will-change:transform;cursor:default
 }
 #wall .col{position:relative;transform-style:preserve-3d}
@@ -194,6 +204,18 @@ html.rotl #corner{
 #wall .tile.on img{filter:saturate(1.05)}
 #wall .tile.on .sh{opacity:0}
 @media (prefers-reduced-motion:reduce){#wall .plane,#wall .track{will-change:auto}}
+/* [v2.11] 最后一页点照片：放大在右边展示（左边文本不动）。pointer-events:none——
+   点击照样落到下面的 #wall 上，由 wallTap 统一判"点的是放大图 / 文字 / 瓦片"。 */
+#wfocus{position:fixed;z-index:6;left:38%;right:0;top:0;bottom:0;display:grid;place-items:center;
+  pointer-events:none;opacity:0;transition:opacity .38s ease}
+#wfocus.on{opacity:1}
+#wfocus .pic{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;
+  transform:scale(.88);transition:transform .5s cubic-bezier(.22,1,.36,1)}
+#wfocus.on .pic{transform:none}
+#wfocus img{display:block;max-width:min(88%,46vw);max-height:74vh;border-radius:14px;
+  box-shadow:0 34px 90px -26px rgba(0,0,0,.9),0 0 0 1px rgba(255,222,164,.30)}
+#wfocus .cap{font:600 14px/1.2 "XMasFlower",-apple-system,"PingFang SC",sans-serif;letter-spacing:.08em;
+  color:rgba(255,243,230,.74);text-shadow:0 1px 8px rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
@@ -243,6 +265,7 @@ html.rotl #corner{
 
 <!-- [v2.9] 文字态照片墙（右 3/5，仅桌面）：原生移植 React Bits DriftWall -->
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
+<div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
@@ -1001,9 +1024,10 @@ function loop(now){
             photo: GL ? GL.photoState : { n: PHOTOS.length, loaded: PHOTOS.filter(p => p.ok).length,
                                           resident: PHOTOS.filter(p => p.ok).length, pending: PHOTOS.filter(p => p.loading).length,
                                           budget: P2D_BUDGET, gate:+gate2DPhoto().toFixed(2), focus: P2D.focus },
-            morph: { want:MODE.want, pan:+MODE.pan.toFixed(2), land:LAND, split:SPLIT, phase:+MODE.phase.toFixed(2), gl:+MODE.gl.toFixed(2),
+            morph: { want:MODE.want, stage:MODE.stage, pan:+MODE.pan.toFixed(2), land:LAND, split:SPLIT, phase:+MODE.phase.toFixed(2), gl:+MODE.gl.toFixed(2),
                      rot:+!!ROT.on, landfs:+!!ROT.land,
                      wall:+MODE.wall.toFixed(2), wallOn:WALL.built ? document.getElementById('wall').classList.contains('on') : false,
+                     wallFocus: WALL.focus ? +WALL.focus.dataset.i : -1,
                      ready:MODE.ready, info: GL && GL.textInfo ? GL.textInfo : null } };
   })(); }
 }
@@ -1081,27 +1105,33 @@ let lastPulse = null;                    // {gl, hit, x, y}：__dbg 里能看到
    一条 phase 0↔1 双向驱动，scatter 与 text 都从它派生：
      scatter = phase 的前段，text = phase 的后段
    所以**展开时**是"先炸开、后成字"，**收回时**自动变成"字先散、树再合"——
-   不需要两套时间线，也不会出现"树已经合上了字还在半空"那种打架。 */
+   不需要两套时间线，也不会出现"树已经合上了字还在半空"那种打架。
+   [v2.11] 中间多了一站：phase 停在 PH_NEB 时是"星云照片海"（树散尽、照片全浮出、字还没开始），
+   所以点树先进照片海，再点一下才进文字 + 照片墙；回树仍然是一步到底。 */
 const MX = Array.isArray(X.morphText) ? X.morphText : String(X.morphText || '听听，圣诞快乐呀').split('\n');
 const MOPT = X.morph || {};
 const MORPH_FIX = Q0('morph');
 const Q_DOLLY = Q0('dolly') !== null ? cl(parseFloat(Q.get('dolly'))||0, -1, 1) : null;
 const Q_PPHOTO = Q0('ppan') !== null ? cl(parseFloat(Q.get('ppan'))||0, -1, 1) : null;            // ?morph=1 = 直接定格在"字已成形"
-const MODE = { want:'tree', phase:0, gl:0, ready:false, t0:0, hold: Q0('morph') !== null,
+const PH_NEB = 0.42;                     // [v2.11] 星云照片海的相位落点：scatter 刚好满、text 还没起
+const MODE = { want:'tree', stage:0, phase:0, gl:0, ready:false, t0:0, hold: Q0('morph') !== null,
                pan:0, wall:0 };               // v2.4：pan 0 = 居中（竖屏），1 = 文字靠左 / 照片靠右；v2.9：wall 0→1 = 桌面照片墙出场
-if (MODE.hold) MODE.want = 'text';               // ?morph=0~1：把相位钉死在某一帧，截图取证专用
+                                           // v2.11：stage 0 = 树，1 = 星云照片海，2 = 文字 + 照片墙
+if (MODE.hold){ MODE.stage = 2; MODE.want = 'text'; }   // ?morph=0~1：把相位钉死在某一帧，截图取证专用
 function morphTick(dt){
   if (MODE.hold) MODE.phase = cl(parseFloat(MORPH_FIX) || 0, 0, 1);
   else {
-    const dir = MODE.want === 'text' ? 1 : -1;
-    MODE.phase = cl(MODE.phase + dir * dt / (MOPT.seconds || 1.7), 0, 1);
+    const target = MODE.stage === 0 ? 0 : (MODE.stage === 1 ? PH_NEB : 1);
+    const step = dt / (MOPT.seconds || 1.7);
+    if (MODE.phase < target) MODE.phase = Math.min(target, MODE.phase + step);
+    else if (MODE.phase > target) MODE.phase = Math.max(target, MODE.phase - step);
   }
-  const sc = cl(MODE.phase / 0.55, 0, 1);                 // 前 55%：树 → 星云
-  const tx = cl((MODE.phase - 0.42) / 0.58, 0, 1);        // 后 58%：星云 → 字
+  const sc = cl(MODE.phase / PH_NEB, 0, 1);                        // 前 42%：树 → 星云
+  const tx = cl((MODE.phase - PH_NEB) / (1 - PH_NEB), 0, 1);      // 后 58%：星云 → 字
   MODE.gl = sc;
   /* [v2.7.1] 文字模式里花体祝福语也退场（与 GL 侧星体同一判据：只要目标态是字就藏，
      收回途中立刻淡回）。每帧按目标态刷类名，比散在各个进出场分支里可靠。 */
-  document.getElementById('corner').classList.toggle('hide', MODE.want === 'text');
+  document.getElementById('corner').classList.toggle('hide', MODE.stage === 2);
   /* 每帧都刷三条 uniform（三个 float 的开销可以忽略），
      这样沙箱软渲染把 dt 夹住、相位停在原地时也不会出现"uniform 忘了更新"的假象 */
   /* 分栏是"滑过去"的，不是跳过去：照片长大的同时文字往左滑，两者用同一条缓动，看起来是一件事 */
@@ -1110,8 +1140,10 @@ function morphTick(dt){
   MODE.pan += (wantPan - MODE.pan) * Math.min(1, dt * 4.0);
   /* [v2.9] 桌面文字态：左 2/5 是字，右 3/5 是照片墙（原生移植 React Bits DriftWall）。
      墙只在桌面、字已成形、且没在放大某张照片时出场；手机分栏继续走上面的 pan 逻辑。
-     门槛 0.72 是"字基本拼完"的位置——先看到字成形，再滑到左边、墙跟着淡入。 */
-  const wallWant = (!SPLIT && !!GL && MODE.want === 'text' && MODE.phase > 0.72 && !isFocus) ? 1 : 0;
+     门槛 0.72 是"字基本拼完"的位置——先看到字成形，再滑到左边、墙跟着淡入。
+     [v2.11] 手机**横屏**也出墙（竖屏不行：字和墙抢同一条竖带）；手机竖屏仍走 pan。 */
+  const wallOK = !SPLIT || LAND;
+  const wallWant = (wallOK && !!GL && MODE.stage === 2 && MODE.phase > 0.72 && !isFocus) ? 1 : 0;
   MODE.wall += (wallWant - MODE.wall) * Math.min(1, dt * 3.2);
   const wallP = smooth(cl(MODE.wall, 0, 1));
   if (MODE.wall > 0.02) wallBuild();                    // 第一次真正要用时才建 DOM、装图
@@ -1133,20 +1165,22 @@ function morphTick(dt){
     const sp = SPLIT ? SPLITP() : { dolly:0, fx:1 };
     /* [v2.9] 桌面：dolly 0.65 把字心推到 ≈0.20W（左 2/5 的中点附近）；字再按"吃掉左带六成宽"放大。
        但屏幕字盒封顶 300px：投影把小屏的字等比放大，点数却固定，1920 全屏时 374px 的字盒密度只剩
-       六成，笔画糊成团——封顶后大屏的字略小一点，点密度和 1280 一致。 */
+       六成，笔画糊成团——封顶后大屏的字略小一点，点密度和 1280 一致。
+       [v2.11] 手机横屏的字本来就按整屏宽排的，要塞进左带必须**缩小**，所以下限放到 0.42；
+       桌面永远只放大（下限 1.0），缩小会把已经调好的点密度打散。 */
     let wallFx = 1;
-    if (!SPLIT && wallP > 0.001 && GL.screenOfText){
+    if (wallOK && wallP > 0.001 && GL.screenOfText){
       const t1 = GL.screenOfText(1);
-      if (t1 && t1.r - t1.l > 4) wallFx = cl(Math.min(0.62 * 0.4 * W, 300) / (t1.r - t1.l), 1.0, 1.45);
+      if (t1 && t1.r - t1.l > 4) wallFx = cl(Math.min(0.62 * 0.4 * W, 300) / (t1.r - t1.l), SPLIT ? 0.42 : 1.0, 1.45);
     }
-    GL.setDolly(SPLIT ? sp.dolly * MODE.pan : 0.65 * wallP);
+    GL.setDolly(SPLIT ? Math.max(sp.dolly * MODE.pan, 0.65 * wallP) : 0.65 * wallP);
     GL.setPhotoPan((Q_PPHOTO !== null ? Q_PPHOTO : lb.panX) * MODE.pan);
     /* 分栏的落点是"随着面板滑过去"的，所以乘 MODE.pan；桌面那 0.12 是常驻偏移，
        乘上 pan（=0）就等于没乘，换层那一帧照样跳 46px——别把两边共用一条缓动。 */
     GL.setPhotoPanY(lb.panY * (SPLIT ? MODE.pan : 1));    // [v2.6] 横图落到字带上方，需要竖向落点
     GL.setFocusBox(lb.bw, lb.bh);                         //       和高清层同一个盒子
-    GL.setTextScale(SPLIT ? 1 - (1 - sp.fx) * MODE.pan    // 手机：字是"边滑边缩"，不是瞬间变小
-                          : 1 - (1 - wallFx) * wallP); }  // 桌面：相机横移时把字放大占住左带
+    GL.setTextScale(SPLIT && !wallOK ? 1 - (1 - sp.fx) * MODE.pan   // 手机竖屏：字是"边滑边缩"，不是瞬间变小
+                                 : 1 - (1 - wallFx) * wallP); }     // 出墙的两种屏：相机横移时把字收进左带
   if (Q_DOLLY !== null) GL.setDolly(Q_DOLLY);            // ?dolly=0.22 强制机位横移，取证/调参用
   if (Q_PPHOTO !== null && GL) GL.setPhotoPan(Q_PPHOTO);  // ?ppan=0.44 强制放大照片的横向位置
   if (GL){
@@ -1417,40 +1451,57 @@ function sampleLines(lines){
   }
   return out.length ? { pts: out } : null;
 }
-function goTextMode(on){
-  MODE.want = on ? 'text' : 'tree';
+/* [v2.11] 三段式：0 = 树，1 = 星云照片海，2 = 文字 + 照片墙。
+   每次换段都把"上一段留下的放大照片"清掉——不然会带着一张放大的照片进下一段。 */
+function goStage(n){
+  MODE.stage = n;
+  MODE.want = n > 0 ? 'text' : 'tree';                  // 旧字段留给 __dbg 与老脚本
   prepareText(); preparePhotos();
   if (GL) GL.focusPhoto(-1);
-  P2D.focus = -1;                                   // 开合都别遗留"这张还放大着"
+  P2D.focus = -1;
+  wallFocus(null);
 
   if (!GL){                                                // 2D：粒子直接飞向字，树身淡出由 MODE.phase 接管
-    if (on && word2D){ seed(Math.min(1400, POOL_MAX)); SM.targets = word2D.pts; SM.targetKind = 'word'; }
-    else if (!on){ SM.targets = null; SM.targetKind = 'dissolve'; }
+    if (n === 2 && word2D){ seed(Math.min(1400, POOL_MAX)); SM.targets = word2D.pts; SM.targetKind = 'word'; }
+    else if (n === 0){ SM.targets = null; SM.targetKind = 'dissolve'; }
   }
+}
+/* [v2.11] "点到字了吗"：字块的屏幕框（css px）外扩一圈。字还没拼出来（phase 太低）时不算数，
+   否则刚进最后一页、在字还没成形的地方点一下就被送回树。 */
+function textHit(x, y){
+  if (MODE.stage !== 2 || MODE.phase < 0.62) return false;
+  if (!GL || !GL.screenOfText) return false;
+  const t = GL.screenOfText(); if (!t) return false;
+  const pad = Math.max(16, (t.b - t.t) * 0.10);
+  return x >= t.l - pad && x <= t.r + pad && y >= t.t - pad && y <= t.b + pad;
 }
 
 function onTap(cx, cy){
-  /* [v2.1] 优先级：放大着的照片先收回去 → 星云里点照片放大 → 点字/空白收回 → 点树展开。
-     顺序不能换：照片在字的前面，先判照片才不会"点照片却把整段收回"。 */
+  /* [v2.1] 优先级：放大着的照片先收回去 → 星云里点照片放大 → 换段。
+     顺序不能换：照片在字的前面，先判照片才不会"点照片却把整段收回"。
+     [v2.11] 换段规则：树 → 点中树才进照片海；照片海 → 点空白进最后一页；
+     最后一页 → 只有点字才回树（点照片是放大，点空白什么都不做）。 */
   if (GL && GL.focus >= 0){ GL.focusPhoto(-1); lastPulse = { photo:'unfocus' }; return; }
   if (P2D.focus >= 0){ P2D.focus = -1; return; }
-  if (GL && MODE.gl > 0.5){
-    const i = GL.pickPhoto(cx / (W || 1), cy / (H || 1));
-    if (i >= 0){ GL.focusPhoto(i); lastPulse = { photo:i }; return; }
-  } else if (!GL && MODE.gl > 0.5){
-    const i = hitPhoto2D(cx, cy);
-    if (i >= 0){ P2D.focus = i; lastPulse = { photo:i }; return; }
+  if (MODE.stage > 0 && MODE.gl > 0.5){
+    if (GL){
+      const i = GL.pickPhoto(cx / (W || 1), cy / (H || 1));
+      if (i >= 0){ GL.focusPhoto(i); lastPulse = { photo:i }; return; }
+    } else {
+      const i = hitPhoto2D(cx, cy);
+      if (i >= 0){ P2D.focus = i; lastPulse = { photo:i }; return; }
+    }
   }
-  /* 收回：字/星云态下点哪儿都收回（这时候再要求"点到树"很不讲理，树已经不在了） */
-  if (MODE.want === 'text'){ goTextMode(false); if (GL) GL.focusPhoto(-1); P2D.focus = -1; return; }
+  if (MODE.stage === 1){ goStage(2); return; }
+  if (MODE.stage === 2){ if (textHit(cx, cy)) goStage(0); return; }
   if (GL && GL.pulse){                                  // 命中与否由 GL 侧射线求交决定（§4.4）
     const hit = GL.pulse(cx / (W||1), cy / (H||1));   // 先给指尖一记涟漪，再决定要不要炸开
     lastPulse = { gl:1, hit:!!hit, x:Math.round(cx), y:Math.round(cy) };
-    if (hit) goTextMode(true);                        // 只有真点到树才炸开；点夜空仍然毫无反应
+    if (hit) goStage(1);                             // 只有真点到树才炸开；点夜空仍然毫无反应
     return;
   }
   const hit = treeHit2D(cx, cy);                        // 2D：点空处同样毫无反应（§7-⑨）
-  if (hit){ spark2D(cx, cy); goTextMode(true); }
+  if (hit){ spark2D(cx, cy); goStage(1); }
   lastPulse = { gl:0, hit, x:Math.round(cx), y:Math.round(cy) };
 }
 
@@ -1735,22 +1786,30 @@ document.addEventListener('fullscreenchange', ()=>{
 })();
 
 /* ===========================================================================
-   [v2.9] 文字态照片墙（右 3/5，仅桌面）：原生移植 React Bits DriftWall
+   [v2.9] 文字态照片墙（主体在右 3/5，左边越界进文字区）：原生移植 React Bits DriftWall
    - 多列竖直漂移，相邻列反向；透视倾斜 + 指针视差；悬停列暂停、该块浮起去暗；
-   - 边缘用径向遮罩溶进星云；照片 URL 与 GL 共用 purl（?v=）缓存，不重复下载；
-   - 只在 !SPLIT 且 GL 在跑时出场（2D 降级没有相机横移，墙会压住居中的字）；
+   - 边缘用遮罩溶进星云；照片 URL 与 GL 共用 purl（?v=）缓存，不重复下载；
+   - 只在桌面 / 手机横屏且 GL 在跑时出场（2D 降级没有相机横移，墙会压住居中的字）；
    - 动画不自己开 rAF，跟着主循环的 wallTick 走（多一条链 = 多一个冻结假死的坑）。
+   [v2.11] 三处改动：
+     1) 容器铺满全屏、平面中心 62%，左边几列靠遮罩渐隐——不再有一刀切的分割线；
+     2) 图片全部预加载 + 同步解码（原来 lazy + async 会让新进视野的瓦片先露出 #0b0b12
+        的底色，看起来就是"放着放着一块突然黑了"）；
+     3) 瓦片可点：点在右边放大展示（#wfocus），点在字上才回树。
    =========================================================================== */
 const WALL = {
-  built:false, wallW:0, wallH:0, gap:16, tileH:0, unit:0,
-  tracks:[], copyH:[], offsets:[], vels:[], base:[],
-  hoverCol:-1, active:null, tpx:0, tpy:0, px:0, py:0
+  built:false, wallW:0, wallH:0, gap:16, tileH:0, unit:0, colW:0, columns:0,
+  tracks:[], tileEls:[], copyH:[], offsets:[], vels:[], base:[],
+  hoverCol:-1, active:null, tpx:0, tpy:0, px:0, py:0,
+  focus:null                      // [v2.11] 正在放大的那张（瓦片元素），null = 没放大
 };
 function wallBuild(force){
   const el = document.getElementById('wall');
   const plane = el && el.querySelector('.plane');
   if (!plane || (WALL.built && !force)) return;
-  const wallW = el.clientWidth || Math.round(W * 0.6);
+  /* [v2.11] 容器是全屏的，但列宽/张数仍按"右 3/5 的版心"算——墙的主体还在右边，
+     多出来的左边那几列才是越进文字区的部分（平面中心在 CSS 里是 62%）。 */
+  const wallW = Math.round(W * 0.6);
   const wallH = el.clientHeight || H;
   if (wallW < 40 || wallH < 40) return;
   const gap = 16;
@@ -1759,12 +1818,13 @@ function wallBuild(force){
   const tileW = Math.max(120, Math.round(wallW * 1.3 / columns) - gap);
   const tileH = Math.round(tileW * 0.72);
   const unit = tileH + gap;
-  const photos = (X.photos || []).map(p => purl(typeof p === 'string' ? p : (p && p.src) || p)).filter(Boolean);
+  const raw = (X.photos || []);
+  const photos = raw.map(p => purl(typeof p === 'string' ? p : (p && p.src) || p)).filter(Boolean);
   if (!photos.length) return;
   const cols = Array.from({ length:columns }, () => []);
-  photos.forEach((src, i) => cols[i % columns].push(src));
+  photos.forEach((src, i) => cols[i % columns].push({ src, i }));
   plane.textContent = '';
-  WALL.tracks = []; WALL.copyH = []; WALL.offsets = []; WALL.vels = []; WALL.base = [];
+  WALL.tracks = []; WALL.tileEls = []; WALL.copyH = []; WALL.offsets = []; WALL.vels = []; WALL.base = [];
   cols.forEach((col, c) => {
     const colEl = document.createElement('div');
     colEl.className = 'col';
@@ -1773,22 +1833,30 @@ function wallBuild(force){
     track.className = 'track';
     const copyH = Math.max(unit, col.length * unit);
     const copies = Math.max(2, Math.ceil(wallH * 1.6 / copyH) + 1);
-    for (let k = 0; k < copies; k++) for (const src of col){
+    const list = [];
+    for (let k = 0; k < copies; k++) for (const ph of col){
       const tile = document.createElement('div');
       tile.className = 'tile';
       tile.style.height = unit + 'px';
       tile.dataset.col = c;
+      tile.dataset.i = ph.i;                       // [v2.11] 放大时按编号取日期
       const inEl = document.createElement('span');
       inEl.className = 'in';
       const img = new Image();
-      img.src = src; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.draggable = false;
+      /* [v2.11] 不再用 loading="lazy" + decoding="async"：墙是循环的，轨道一动就把屏幕外的
+         瓦片带进视野，lazy 要等"靠近视口"才去加载、async 又允许"先画底色再补图"——两者叠起来
+         就是 .in 的 #0b0b12 底色先露出来（"一块突然黑了"）。改成一次全部加载 + 同步解码；
+         同一批 URL 的 <img> 共用一份解码缓存，不会因为 copies 多就多解码几遍。 */
+      img.src = ph.src; img.alt = ''; img.decoding = 'sync'; img.draggable = false;
       const sh = document.createElement('span');
       sh.className = 'sh';
       inEl.appendChild(img); inEl.appendChild(sh);
       tile.appendChild(inEl); track.appendChild(tile);
+      list.push(tile);
     }
     colEl.appendChild(track); plane.appendChild(colEl);
     WALL.tracks.push(track);
+    WALL.tileEls.push(list);                        // [v2.11] wallPick 按 (列, 序号) 直接取节点
     WALL.copyH.push(copyH);
     WALL.offsets.push(copyH * ((c * 0.37) % 1));
     WALL.vels.push(0);
@@ -1799,6 +1867,12 @@ function wallBuild(force){
   el.style.setProperty('--wg', gap + 'px');
   WALL.built = true; WALL.wallW = wallW; WALL.wallH = wallH;
   WALL.gap = gap; WALL.unit = unit; WALL.tileH = tileH;
+  WALL.colW = tileW + gap; WALL.columns = columns;
+  /* 重建会把正在放大的那张瓦片一起换掉：浮层与压暗状态跟着收掉，别留一个指着旧节点的 focus */
+  WALL.focus = null; WALL.active = null; WALL.hoverCol = -1;
+  const fbox = document.getElementById('wfocus');
+  if (fbox) fbox.classList.remove('on');
+  el.classList.remove('dim');
   el.classList.toggle('on', MODE.wall > 0.02);
 }
 function setWallActive(tile){
@@ -1809,17 +1883,112 @@ function setWallActive(tile){
   if (tile){ tile.classList.add('on'); WALL.hoverCol = +tile.dataset.col; }
   else WALL.hoverCol = -1;
 }
+/* [v2.11] 瓦片命中**不能靠 elementFromPoint**：Chromium 给 preserve-3d 瓦片的命中区域是碎的
+   （实测一张瓦片自己的方框里只有六成点能命中它，其余落到 track / col / plane 上；把瓦片改成
+   transform-style:flat 立刻变成整块命中，可那样悬停的 translateZ 浮起就被压平了）。
+   所以这里自己算：屏幕点 → 平面局部坐标。链条是
+     盒子坐标 →(transform-origin 平移)→ 平面变换 M →(平移到 .stage 坐标)→ perspective 投影 → 屏幕
+   平面上的点局部 z 恒为 0，投影后是 x、y 的分式线性变换，交叉相乘就是一个 2×2 线性方程组。 */
+function wallPick(px, py){
+  const el = document.getElementById('wall');
+  const plane = el && el.querySelector('.plane');
+  const stage = el && el.querySelector('.stage');
+  if (!plane || !stage || !WALL.built || !WALL.tileEls.length) return null;
+  const [sx, sy] = toLocal(px, py);                 // CSS 旋转兜底时先把物理坐标换回逻辑坐标
+  const scs = getComputedStyle(stage), pcs = getComputedStyle(plane);
+  const d = parseFloat(scs.perspective) || 0;
+  if (!(d > 0)) return null;
+  const [ox, oy] = scs.perspectiveOrigin.split(' ').map(parseFloat);
+  const [tox, toy] = pcs.transformOrigin.split(' ').map(parseFloat);
+  if (![ox, oy, tox, toy].every(Number.isFinite)) return null;
+  /* DOMMatrix 的 m_rc 是"第 r 列第 r 行"（m41 就是平移 x），所以 CSS perspective(d) 的
+     那个 -1/d 在 m34；列向量取法也是按列拿：第 1 列 (m11..m14)、第 2 列 (m21..m24)、平移列 (m41..m44)。
+     顺序别漏了 transform-origin：盒子坐标 →(−origin)→ 平面矩阵 →(+origin)→ 盒子在 .stage 里的位置。 */
+  const A = new DOMMatrix()
+    .translate(ox, oy)
+    .multiply(new DOMMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / d, 0, 0, 0, 1]))
+    .translate(-ox, -oy)
+    .translate(plane.offsetLeft, plane.offsetTop)
+    .translate(tox, toy)
+    .multiply(new DOMMatrix(pcs.transform))
+    .translate(-tox, -toy);
+  const a = [A.m11, A.m12, A.m13, A.m14], b = [A.m21, A.m22, A.m23, A.m24], c = [A.m41, A.m42, A.m43, A.m44];
+  const r1x = a[0] - sx * a[3], r1y = b[0] - sx * b[3], r1c = sx * c[3] - c[0];
+  const r2x = a[1] - sy * a[3], r2y = b[1] - sy * b[3], r2c = sy * c[3] - c[1];
+  const det = r1x * r2y - r1y * r2x;
+  if (Math.abs(det) < 1e-9) return null;
+  const x = (r1c * r2y - r1y * r2c) / det, y = (r1x * r2c - r1c * r2x) / det;
+  const col = Math.floor(x / WALL.colW);
+  if (col < 0 || col >= WALL.columns) return null;
+  const yt = y + WALL.offsets[col];                  // 轨道整体上移了 offsets[col]
+  const idx = Math.floor(yt / WALL.unit);
+  const list = WALL.tileEls[col];
+  if (!list || idx < 0 || idx >= list.length) return null;
+  const h = WALL.gap / 2, tx = x - col * WALL.colW, ty = yt - idx * WALL.unit;
+  if (tx < h || tx > WALL.colW - h || ty < h || ty > WALL.unit - h) return null;   // 点在缝里，不算命中
+  return list[idx];
+}
+/* [v2.11] 放大 / 收回墙里的某一张：浮层 #wfocus 在右 3/5 里居中展示，墙整体压暗并停漂，
+   左边的字完全不动（不走 GL 的 focusPhoto，那条路会把字淡掉）。 */
+function wallFocus(tile){
+  const box = document.getElementById('wfocus');
+  const wallEl = document.getElementById('wall');
+  if (!box || !wallEl) return;
+  if (!tile){
+    if (WALL.focus === null) return;
+    WALL.focus = null;
+    box.classList.remove('on'); wallEl.classList.remove('dim');
+    return;
+  }
+  const img = tile.querySelector('img'); if (!img) return;
+  const rec = (X.photos || [])[+tile.dataset.i];
+  const big = box.querySelector('img'), cap = box.querySelector('.cap');
+  if (big) big.src = img.currentSrc || img.src;
+  if (cap) cap.textContent = (rec && typeof rec === 'object' && rec.date) ? rec.date : '';
+  WALL.focus = tile;
+  box.classList.add('on'); wallEl.classList.add('dim');
+  setWallActive(null);
+}
+/* [v2.11] 最后一页的点击（墙铺满全屏后，所有点击都落到这里）：
+   放大着 → 点字回树、点别处收回；没放大 → 点瓦片放大、点字回树、点空白什么都不做。
+   坐标要分两套：elementFromPoint 吃的是**物理**视口坐标，textHit 吃的是页面逻辑坐标
+   （CSS 旋转兜底时 body 整体转了 90°，两者正好差一个 toLocal）。 */
+function wallTap(px, py){
+  if (MODE.stage !== 2) return;                     // 墙只在最后一页出现
+  const [lx, ly] = toLocal(px, py);
+  const onText = textHit(lx, ly);
+  if (WALL.focus){
+    if (onText){ wallFocus(null); goStage(0); return; }
+    wallFocus(null);
+    return;
+  }
+  if (onText){ goStage(0); return; }
+  const tile = wallPick(px, py);
+  if (tile) wallFocus(tile);
+}
 (function wireWall(){
   const el = document.getElementById('wall');
   if (!el) return;
+  let down = null;
+  el.addEventListener('pointerdown', (e) => { down = { x:e.clientX, y:e.clientY, id:e.pointerId }; });
+  el.addEventListener('pointerup', (e) => {
+    const d = down; down = null;
+    if (!d || d.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;   // 拖动不算点
+    wallTap(e.clientX, e.clientY);
+  });
+  el.addEventListener('pointercancel', () => { down = null; });
   el.addEventListener('pointermove', (e) => {
-    const r = el.getBoundingClientRect();
-    if (r.width && r.height){
-      WALL.tpx = ((e.clientX - r.left) / r.width  - 0.5) * 4.8;   // 视差 ±4.8°（同源组件 parallax 0.6 × 8）
-      WALL.tpy = -((e.clientY - r.top) / r.height - 0.5) * 4.8;
+    const [lx, ly] = toLocal(e.clientX, e.clientY);
+    const cw = el.clientWidth, ch = el.clientHeight;
+    if (cw && ch){
+      WALL.tpx = (lx / cw - 0.5) * 4.8;   // 视差 ±4.8°（同源组件 parallax 0.6 × 8）
+      WALL.tpy = -(ly / ch - 0.5) * 4.8;
     }
-    const hit = document.elementFromPoint(e.clientX, e.clientY);
-    setWallActive(hit && hit.closest ? hit.closest('#wall .tile') : null);
+    /* 指针压在字上时不浮瓦片：越界的瓦片只按遮罩里的两三成不透明度飘着，
+       一浮起就变成整块不透明的照片盖在字上。 */
+    if (WALL.focus || textHit(lx, ly)){ setWallActive(null); return; }
+    setWallActive(wallPick(e.clientX, e.clientY));
   });
   el.addEventListener('pointerleave', () => {
     WALL.tpx = 0; WALL.tpy = 0;
@@ -1841,8 +2010,9 @@ function wallTick(dt){
       'rotateX(' + (14 + WALL.py) + 'deg) rotateY(' + (-12 + WALL.px) + 'deg) translateZ(-120px)';
   }
   if (!vis) return;
+  const hold = !!WALL.focus;                                   // [v2.11] 放大某张时整面墙停漂
   for (let c = 0; c < WALL.tracks.length; c++){
-    const target = WALL.hoverCol === c ? 0 : WALL.base[c];       // 悬停列暂停（源组件 hoveredCol 逻辑）
+    const target = (hold || WALL.hoverCol === c) ? 0 : WALL.base[c];   // 悬停列暂停（源组件 hoveredCol 逻辑）
     const ease = 1 - Math.exp(-dt / (target === 0 ? 0.16 : 0.35));
     WALL.vels[c] += (target - WALL.vels[c]) * ease;
     let next = (WALL.offsets[c] + WALL.vels[c] * dt) % WALL.copyH[c];
