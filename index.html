@@ -98,6 +98,23 @@ body{
 @media (prefers-reduced-motion:reduce){
   #music svg{animation:none}
 }
+/* [v2.8] 横屏按钮（手机端专属）：点一下进全屏 + 锁横屏；锁不住的机型走 CSS 旋转兜底。
+   和音符按钮同一排，它在音符左边（right 多加 58px = 44 圆钮 + 14 间距）。 */
+#rotate{
+  position:fixed;z-index:7;right:calc(var(--sa-r) + 58px);top:calc(var(--sa-t) + 6px);
+  height:44px;padding:0 16px;display:none;place-items:center;
+  color:var(--ink);font-size:13px;letter-spacing:.10em;opacity:.8;
+  background:var(--scrim-34);border-radius:22px;cursor:pointer
+}
+html.touch #rotate{display:grid}
+#rotate:active{opacity:1}
+/* CSS 旋转兜底：整个 body 顺时针转 90°，宽高由 JS 按 visualViewport 实时写
+   （iOS 的 vh 含工具栏，按它量会拉伸画布）。输入坐标在 toLocal 里反算。 */
+html.rotl body{transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}
+html.rotl #corner{
+  left:calc(var(--sa-l) + 18px);right:auto;width:max-content;transform:none;
+  top:calc(var(--sa-t) + 10px);font-size:clamp(26px,10vh,46px)
+}
 </style>
 </head>
 <body>
@@ -111,6 +128,7 @@ body{
     <path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>
   </svg>
 </div>
+<div id="rotate" role="button" aria-label="横屏全屏">横屏</div>
 
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
@@ -153,8 +171,16 @@ function resize(){
   /* v2.0：不滚动了，高度必须由 visualViewport 量——iOS 微信地址栏收放时 innerHeight 会滞后，
      而 100vh 更是把"键盘/工具栏"那一段算进去，导致底部引导语被顶到横条下面。 */
   const vv = window.visualViewport;
-  W = Math.max(1, Math.round((vv && vv.width)  || window.innerWidth));
-  H = Math.max(1, Math.round((vv && vv.height) || window.innerHeight));
+  const w0 = Math.max(1, Math.round((vv && vv.width)  || window.innerWidth));
+  const h0 = Math.max(1, Math.round((vv && vv.height) || window.innerHeight));
+  /* [v2.8] CSS 旋转兜底只在"物理视口还是竖的"时成立：真机转成横的后自动退场，
+     让媒体查询/原生横屏排版接管。 */
+  if (ROT.on && w0 > h0){ ROT.on = false; de.classList.remove('rotl'); syncRotBtn(); }
+  if (ROT.on){ document.body.style.width = h0+'px'; document.body.style.height = w0+'px'; }
+  else { document.body.style.width = ''; document.body.style.height = ''; }
+  W = ROT.on ? h0 : w0;
+  H = ROT.on ? w0 : h0;
+  document.documentElement.classList.toggle('touch', SPLIT);   // [v2.8] 手机端才显示横屏按钮
   cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   layout(); sprites(); buildAll();
@@ -859,6 +885,7 @@ function loop(now){
                                           resident: PHOTOS.filter(p => p.ok).length, pending: PHOTOS.filter(p => p.loading).length,
                                           budget: P2D_BUDGET, gate:+gate2DPhoto().toFixed(2), focus: P2D.focus },
             morph: { want:MODE.want, pan:+MODE.pan.toFixed(2), land:LAND, split:SPLIT, phase:+MODE.phase.toFixed(2), gl:+MODE.gl.toFixed(2),
+                     rot:+!!ROT.on, landfs:+!!ROT.land,
                      ready:MODE.ready, info: GL && GL.textInfo ? GL.textInfo : null } };
   })(); }
 }
@@ -1295,9 +1322,16 @@ function onTap(cx, cy){
    另外 chain 开场期间**不再拦拖拽**：v2.0 的主交互就是拖树，没道理被开场动画挡住。 */
 let pointerWorks = false;
 const IN = { pointer:0, touch:0, mouse:0 };      // __dbg.in：哪条路真的收到过事件
-const isUI = (t)=> !!(t && t.closest && t.closest('#music'));
+const isUI = (t)=> !!(t && t.closest && t.closest('#music, #rotate'));
 
+/* [v2.8] CSS 旋转兜底时把视口坐标换回页面逻辑坐标（body 顺时针 90°，见上方 rotl CSS）：
+   逻辑 x 轴 = 物理 y 轴向下，逻辑 y 轴 = 物理 x 轴向左 → (x,y) → (y, VW−x)。 */
+function toLocal(x, y){
+  if (!ROT.on) return [x, y];
+  return [y, rawVW() - x];
+}
 function iDown(id, x, y, touch){
+  [x, y] = toLocal(x, y);
   ptr.set(id, { x0:x, y0:y, x, y, disp:0, tm:performance.now(), touch });
   if (GL && GL.setDragging) GL.setDragging(ptr.size);
   if (ptr.size === 2){                            // 第二指落下：记下捏合基准距离
@@ -1305,6 +1339,7 @@ function iDown(id, x, y, touch){
   }
 }
 function iMove(id, x, y){
+  [x, y] = toLocal(x, y);
   const p = ptr.get(id); if (!p) return;
   const dx = x - p.x, dy = y - p.y;
   p.x = x; p.y = y;
@@ -1319,6 +1354,7 @@ function iMove(id, x, y){
   if (OB.drag !== false) onDrag(dx, dy, p.touch);
 }
 function iUp(id, x, y, isTap){
+  [x, y] = toLocal(x, y);
   const p = ptr.get(id); if (!p) return;
   ptr.delete(id);
   if (GL && GL.setDragging) GL.setDragging(ptr.size);
@@ -1431,6 +1467,79 @@ $('#music').addEventListener('click', (e)=>{
   if (a.paused){ a.volume = X.audio?.volume ?? 0.5; a.play().catch(()=>{}); btn.classList.add('playing'); }
   else { fadeTo(0, ()=>{ a.pause(); a.volume = X.audio?.volume ?? 0.5; fadeTo(X.audio?.volume ?? 0.5); }); btn.classList.remove('playing'); }
   audio.want = !a.paused;
+});
+
+/* ===========================================================================
+   [v2.8] 横屏全屏（手机端）：打开仍是竖屏，点「横屏」才切。
+   网页不能凭空转屏——标准路径是 全屏 API + screen.orientation.lock('landscape')
+   （Android Chrome / 平板可用，真横屏、真全屏）；锁不下来的（iPhone Safari、
+   桌面模拟）退到 CSS 旋转兜底：body 顺时针 90°、宽高互换，视觉上同样是横屏铺满。
+   =========================================================================== */
+const ROT = { on:false, land:false };   // on=旋转兜底生效中；land=按钮发起的横屏会话
+const de = document.documentElement;
+function rawVW(){ return Math.round((window.visualViewport && visualViewport.width)  || innerWidth); }
+function rawVH(){ return Math.round((window.visualViewport && visualViewport.height) || innerHeight); }
+function isLandscape(){
+  try{ const t = screen.orientation && screen.orientation.type; if (t) return t.indexOf('landscape') === 0; }catch(_){}
+  return rawVW() > rawVH();
+}
+function syncRotBtn(){
+  const b = $('#rotate'); if (!b) return;
+  const back = ROT.on || ROT.land;
+  b.textContent = back ? '竖屏' : '横屏';
+  b.setAttribute('aria-label', back ? '切回竖屏' : '横屏全屏');
+}
+function waitLand(ms){
+  return new Promise(res=>{
+    const t0 = performance.now();
+    (function tick(){
+      if (isLandscape() || performance.now() - t0 > ms) res(isLandscape());
+      else setTimeout(tick, 50);
+    })();
+  });
+}
+function enterRot(){
+  ROT.on = true;
+  de.classList.add('rotl');
+  resize();                 // 宽高互换：body 尺寸 + GL/2D 视口全部按横屏重排
+  syncRotBtn();
+}
+function exitRot(){
+  if (!ROT.on) return;
+  ROT.on = false;
+  de.classList.remove('rotl');
+  resize();
+  syncRotBtn();
+}
+async function goLandscape(){
+  /* 全屏必须在点击的同步手势栈里发起，否则被浏览器拒 */
+  try{
+    const f = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (f) await Promise.resolve(f.call(de, { navigationUI:'hide' }));
+  }catch(_){}
+  let locked = false;
+  try{
+    if (screen.orientation && screen.orientation.lock){ await screen.orientation.lock('landscape'); locked = true; }
+    else if (screen.lockOrientation){ locked = !!screen.lockOrientation('landscape'); }
+  }catch(_){ locked = false; }
+  /* 锁成功最多等 700ms 让转屏落定；锁不了先看壳浏览器会不会自己转，不会就旋转兜底 */
+  const ok = await waitLand(locked ? 700 : 350);
+  if (ok || isLandscape()){ ROT.land = true; syncRotBtn(); return; }
+  enterRot();
+}
+async function goPortrait(){
+  if (ROT.on) exitRot();
+  ROT.land = false; syncRotBtn();
+  try{ if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); }catch(_){}
+  try{ if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen(); }catch(_){}
+}
+$('#rotate').addEventListener('click', (e)=>{
+  e.stopPropagation();
+  if (ROT.on || ROT.land) goPortrait(); else goLandscape();
+});
+document.addEventListener('fullscreenchange', ()=>{
+  /* 用户用系统手势退出全屏：按钮回到「横屏」（转屏锁由浏览器自动释放） */
+  if (!document.fullscreenElement && !ROT.on){ ROT.land = false; syncRotBtn(); }
 });
 
 /* ===========================================================================
