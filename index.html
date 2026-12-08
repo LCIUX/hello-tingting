@@ -59,9 +59,11 @@ body{
 .scrim70{background:var(--scrim-70);border-radius:14px;padding:.55em .85em}
 .scrim78{background:var(--scrim-78);border-radius:14px;padding:.55em .85em}
 
-/* 左上角花体字（两条参考片的共同点，§6.2） */
+/* 花体祝福语（两条参考片的共同点，§6.2）：不贴角，落在圣诞树右上方的空区 */
 #corner{
-  position:fixed;z-index:6;left:calc(var(--sa-l) + 6px);top:calc(var(--sa-t) + 4px);
+  position:fixed;z-index:6;
+  left:calc(50% + 118px);                     /* 从树投影右缘外侧起笔 */
+  top:max(calc(var(--sa-t) + 8px), 13vh);
   font-family:"XMasFlower",cursive;font-weight:600;font-size:var(--fs-flower);
   color:var(--ink);letter-spacing:.02em;opacity:0;transition:opacity 1.2s ease;
   /* 放大后压在画布上：辉光压掉 .tshadow 的暗边，字才有"发光"而不是"贴纸" */
@@ -69,6 +71,17 @@ body{
   pointer-events:none
 }
 #corner.on{opacity:.92}
+/* 竖屏：树几乎占满宽度，没有"树的右边"可放——收到右上方，避开音符按钮 */
+@media (orientation:portrait){
+  #corner{
+    left:auto;right:calc(var(--sa-r) + 6px);
+    top:max(calc(var(--sa-t) + 54px), 12vh)
+  }
+}
+/* 横屏矮机身（手机横放）：一行字别顶出屏幕右缘 */
+@media (orientation:landscape) and (max-height:520px){
+  #corner{left:calc(50% + 56px);top:max(calc(var(--sa-t) + 6px), 10vh)}
+}
 
 /* 右上音符开关（§9） */
 #music{
