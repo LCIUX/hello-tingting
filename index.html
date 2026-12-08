@@ -88,15 +88,15 @@ body{
 #music{
   position:fixed;z-index:7;right:calc(var(--sa-r) + 6px);top:calc(var(--sa-t) + 6px);
   width:44px;height:44px;display:grid;place-items:center;color:var(--ink);opacity:.75;
-  background:var(--scrim-34);border-radius:50%;cursor:pointer
+  border-radius:50%;cursor:pointer
 }
-#music svg{width:19px;height:19px;animation:spin 6s linear infinite;animation-play-state:paused}
-#music.playing svg{animation-play-state:running}
+#music .icon{width:19px;height:19px;animation:spin 6s linear infinite;animation-play-state:paused}
+#music.playing .icon{animation-play-state:running}
 #music.playing{opacity:1}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* 降级：减弱动画（§12.4） */
 @media (prefers-reduced-motion:reduce){
-  #music svg{animation:none}
+  #music .icon{animation:none}
 }
 /* [v2.8] 横屏按钮（手机端专属）：点一下进全屏 + 锁横屏；锁不住的机型走 CSS 旋转兜底。
    和音符按钮同一排，它在音符左边（right 多加 58px = 44 圆钮 + 14 间距）。 */
@@ -104,10 +104,55 @@ body{
   position:fixed;z-index:7;right:calc(var(--sa-r) + 58px);top:calc(var(--sa-t) + 6px);
   height:44px;padding:0 16px;display:none;place-items:center;
   color:var(--ink);font-size:13px;letter-spacing:.10em;opacity:.8;
-  background:var(--scrim-34);border-radius:22px;cursor:pointer
+  border-radius:22px;cursor:pointer
 }
 html.touch #rotate{display:grid}
 #rotate:active{opacity:1}
+/* [v2.10] 液态玻璃按钮（原生移植 React Bits GlassSurface 的 svg 路径）：
+   backdrop-filter 挂 SVG 位移滤镜，边缘把背后的星云/雪花折进来、中心保持平静；
+   sheen/rim 两层补斜向高光和亮边。位移图由下方 glassButtons() 按实际尺寸现生成。
+   不支持 backdrop-filter:url() 的内核（Safari/Firefox）留在磨砂兜底外观。 */
+.glass{overflow:hidden;isolation:isolate}
+.glass .gfx{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;z-index:-1}
+.glass .gsheen,.glass .grim{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.glass .gsheen{
+  background:linear-gradient(135deg,rgba(255,255,255,.14) 0%,transparent 42%,transparent 64%,rgba(255,255,255,.05) 100%)
+}
+.glass .grim{
+  padding:3px;
+  background:linear-gradient(150deg,rgba(255,255,255,.34),rgba(255,255,255,.03) 45%,rgba(255,255,255,.02) 60%,rgba(255,255,255,.18));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)
+}
+/* 磨砂兜底（Safari/Firefox/JS 没跑）：组件 fallback 档的外观 */
+.glass{
+  background:rgba(255,255,255,.07);
+  backdrop-filter:blur(12px) saturate(1.4) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255,255,255,.30),
+    inset 0 -1px 0 0 rgba(255,255,255,.08),
+    0 0 2px 1px rgba(255,255,255,.28) inset,
+    0 0 12px 3px rgba(255,255,255,.10) inset,
+    0 4px 16px rgba(17,17,26,.06),
+    0 8px 24px rgba(17,17,26,.06),
+    0 16px 56px rgba(17,17,26,.06)
+}
+/* SVG 路径生效时换组件 svg 档的外观（0.1 黑 tint + 内外阴影）。
+   组件默认的内发光是 10px/4px——给 320×76 的大玻璃板调的；44px 小球上会糊成灰雾，
+   这里把第二层缩到 5px/2px，只留细亮边和轻微内晕。 */
+.glass.glive{
+  background:rgba(0,0,0,.10);
+  box-shadow:
+    0 0 2px 1px rgba(255,255,255,.35) inset,
+    0 0 5px 2px rgba(255,255,255,.12) inset,
+    0 4px 16px rgba(17,17,26,.05),
+    0 8px 24px rgba(17,17,26,.05),
+    0 16px 56px rgba(17,17,26,.05),
+    0 4px 16px rgba(17,17,26,.05) inset,
+    0 8px 24px rgba(17,17,26,.05) inset,
+    0 16px 56px rgba(17,17,26,.05) inset
+}
 /* CSS 旋转兜底：整个 body 顺时针转 90°，宽高由 JS 按 visualViewport 实时写
    （iOS 的 vh 含工具栏，按它量会拉伸画布）。输入坐标在 toLocal 里反算。 */
 html.rotl body{transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}
@@ -157,12 +202,44 @@ html.rotl #corner{
 <canvas id="sky" aria-hidden="true"></canvas>
 <div id="corner" class="flower tshadow">Merry Christmas</div>
 
-<div id="music" role="button" aria-label="背景音乐开关">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+<div id="music" class="glass" data-gf="gf-music" role="button" aria-label="背景音乐开关">
+  <svg class="gfx" aria-hidden="true"><defs>
+    <filter id="gf-music" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
+      <feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/>
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="-180" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
+      <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="red"/>
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="-170" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
+      <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="green"/>
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="-160" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
+      <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="blue"/>
+      <feBlend in="red" in2="green" mode="screen" result="rg"/>
+      <feBlend in="rg" in2="blue" mode="screen" result="tinted"/>
+      <feGaussianBlur in="tinted" stdDeviation="0.5"/>
+    </filter>
+  </defs></svg>
+  <span class="gsheen"></span><span class="grim"></span>
+  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
     <path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>
   </svg>
 </div>
-<div id="rotate" role="button" aria-label="横屏全屏">横屏</div>
+<div id="rotate" class="glass" data-gf="gf-rotate" role="button" aria-label="横屏全屏">
+  <svg class="gfx" aria-hidden="true"><defs>
+    <filter id="gf-rotate" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
+      <feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/>
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="-180" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
+      <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="red"/>
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="-170" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
+      <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="green"/>
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="-160" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
+      <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="blue"/>
+      <feBlend in="red" in2="green" mode="screen" result="rg"/>
+      <feBlend in="rg" in2="blue" mode="screen" result="tinted"/>
+      <feGaussianBlur in="tinted" stdDeviation="0.5"/>
+    </filter>
+  </defs></svg>
+  <span class="gsheen"></span><span class="grim"></span>
+  <span class="rlabel">横屏</span>
+</div>
 
 <!-- [v2.9] 文字态照片墙（右 3/5，仅桌面）：原生移植 React Bits DriftWall -->
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
@@ -1550,7 +1627,8 @@ function isLandscape(){
 function syncRotBtn(){
   const b = $('#rotate'); if (!b) return;
   const back = ROT.on || ROT.land;
-  b.textContent = back ? '竖屏' : '横屏';
+  const label = b.querySelector('.rlabel') || b;   // [v2.10] 只换文字，别把玻璃装饰层一起 textContent 清掉
+  label.textContent = back ? '竖屏' : '横屏';
   b.setAttribute('aria-label', back ? '切回竖屏' : '横屏全屏');
 }
 function waitLand(ms){
@@ -1605,6 +1683,56 @@ document.addEventListener('fullscreenchange', ()=>{
   /* 用户用系统手势退出全屏：按钮回到「横屏」（转屏锁由浏览器自动释放） */
   if (!document.fullscreenElement && !ROT.on){ ROT.land = false; syncRotBtn(); }
 });
+
+/* [v2.10] 液态玻璃按钮：原生移植 React Bits GlassSurface 的 svg 路径 ——
+   位移图按按钮实际尺寸现生成：黑底 + 圆角矩形红横渐变/蓝纵渐变（difference 叠出
+   边缘的径向位移场），中心再盖一层高斯模糊过的 50% 灰，让中心平静、只有边缘折射；
+   位移图喂给三通道 feDisplacementMap（scale -180/-170/-160 拉开色散）再 screen 混合，
+   整个 SVG filter 挂到 backdrop-filter。Safari/Firefox 不能把 SVG filter 挂 backdrop，
+   留在 CSS 磨砂兜底层（.glass 基础外观）。rotate 按钮宽度随「横屏/竖屏」文案变化，
+   用 ResizeObserver 重建位移图。 */
+(function glassButtons(){
+  const ua = navigator.userAgent;
+  const webkit = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg\//.test(ua);
+  if (webkit || /Firefox\//.test(ua)) return;
+  const probe = document.createElement('div');
+  probe.style.backdropFilter = 'url(#gf-probe)';
+  if (!probe.style.backdropFilter) return;
+  const P = { scale:-180, offsets:[0, 10, 20], edge:0.07, blur:11, level:50, hold:0.93, displace:0.5, sat:1 };
+  const mapFor = (w, h, r) => {
+    const edge = Math.min(w, h) * P.edge * 0.5;
+    const u = 'g' + Math.random().toString(36).slice(2, 9);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">'
+      + '<defs>'
+      + '<linearGradient id="' + u + 'r" x1="100%" y1="0%" x2="0%" y2="0%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="red"/></linearGradient>'
+      + '<linearGradient id="' + u + 'b" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="blue"/></linearGradient>'
+      + '<filter id="' + u + 's" filterUnits="userSpaceOnUse" x="0" y="0" width="' + w + '" height="' + h + '" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="' + P.blur + '"/></filter>'
+      + '</defs>'
+      + '<rect width="' + w + '" height="' + h + '" fill="black"/>'
+      + '<rect width="' + w + '" height="' + h + '" rx="' + r + '" fill="url(#' + u + 'r)"/>'
+      + '<rect width="' + w + '" height="' + h + '" rx="' + r + '" fill="url(#' + u + 'b)" style="mix-blend-mode:difference"/>'
+      + '<rect x="' + edge + '" y="' + edge + '" width="' + (w - edge * 2) + '" height="' + (h - edge * 2) + '" rx="' + r + '" fill="hsl(0 0% ' + P.level + '% / ' + P.hold + ')" filter="url(#' + u + 's)"/>'
+      + '</svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  };
+  const sync = (el) => {
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const f = document.getElementById(el.dataset.gf);
+    if (!w || !h || !f) return;
+    const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 22;
+    f.querySelector('feImage').setAttribute('href', mapFor(w, h, r));
+    f.querySelectorAll('feDisplacementMap').forEach((m, i) => m.setAttribute('scale', P.scale + P.offsets[i]));
+    const soft = f.querySelector('feGaussianBlur');
+    if (soft) soft.setAttribute('stdDeviation', P.displace);
+  };
+  const ro = new ResizeObserver((list) => { for (const e of list) sync(e.target); });
+  document.querySelectorAll('.glass[data-gf]').forEach((el) => {
+    el.classList.add('glive');
+    el.style.backdropFilter = 'url(#' + el.dataset.gf + ') saturate(' + P.sat + ')';
+    sync(el);
+    ro.observe(el);
+  });
+})();
 
 /* ===========================================================================
    [v2.9] 文字态照片墙（右 3/5，仅桌面）：原生移植 React Bits DriftWall
