@@ -511,6 +511,32 @@ function goDirect(){
   document.getElementById('corner').classList.add('on');
   if (GL) GL.setIntro(1);              // 不播螺旋生长，第一帧就是终态
 }
+/* ---------- 开场：树自底向上螺旋生长，同时相机绕树转一整圈后落回定标机位 ----------
+   生长本身是着色器里现成的那套（u_intro：底座盘先铺开 → 粒子按高度自下而上显现并带螺旋
+   → 绸带同一条前沿 → 树顶星最后亮），这里只负责把进度按时间推过去，外加相机偏航。
+   偏航只加在取景上（setIntroYaw），不进 yaw/targetYaw，所以拖拽、自转和 §6.2 的终态机位都不受影响。 */
+const GROW_MS = (X.intro?.growMs) || 4200;
+const GROW_TURNS = (X.intro?.growTurns != null ? X.intro.growTurns : 1);
+const GROW_SWEEP = Math.PI * 2 * GROW_TURNS;
+let growP = 1;                          // 生长进度：1 = 已经长完
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const growFront = () => sstep(0.14, 0.78, growP) * 1.07;          // 与着色器同一条生长前沿（0 底 → 1 顶）
+const growYaw = () => -GROW_SWEEP * (1 - sstep(0, 1, growP));     // 相机从 -SWEEP 转到 0，与松手自转同向
+function goGrow(){
+  SM.state = 'grow'; SM.stageStart = performance.now(); growP = 0;
+  SM.targets = null; SM.targetKind = 'none';
+}
+function finishGrow(now){
+  SM.state = 'ready'; SM.stageStart = now || performance.now(); growP = 1;
+  if (GL) { GL.setIntro(1); if (GL.setIntroYaw) GL.setIntroYaw(0); }
+  setHint(X.hint || '按住树拖一拖看看');
+  document.getElementById('corner').classList.add('on');
+}
+function growTick(now){
+  if (SM.state !== 'grow') { growP = 1; return; }
+  growP = Math.min(1, (now - SM.stageStart) / GROW_MS);
+  if (growP >= 1) finishGrow(now);
+}
 /* 页面唯一的一处运行时文案改动：底部引导语（v2.0 起全站只剩 corner + hint 两处文字，§4 裁决 3） */
 function setHint(text){
   const el = document.getElementById('tapHint');
@@ -562,23 +588,28 @@ function drawTree(t, alpha){
   const N = degrade>0 ? Math.round(tree.length*0.8) : tree.length;
   /* 2D 伪轨道（§4.3 末段）：**明确不是相机**。yaw→螺线相位、pitch→椭圆压扁、distance→整体缩放。
      没有丝带透视与遮挡，观感必然不如 GL 版——那是降级的代价，不是 bug。 */
-  const cy0 = G.treeTop + G.treeH*0.5, Z = ORB.z, PH = ORB.phase, SQ = 0.30 + ORB.tilt;
+  const cy0 = G.treeTop + G.treeH*0.5, Z = ORB.z, PH = ORB.phase + (growP < 1 ? growYaw() : 0), SQ = 0.30 + ORB.tilt;
+  const front = growFront();
   for (let i=0;i<N;i++){
     const p = tree[i];
+    /* 开场生长：p.u 是 0 顶 → 1 底，翻成"自下而上"的前沿；粒子带一圈螺旋收进来（与着色器同一套数） */
+    const ap = front >= 1 ? 1 : sstep((1 - p.u) - 0.07, (1 - p.u) + 0.06, front);
+    if (ap <= 0) continue;
     const breath = reduce?0:Math.sin(t*0.0013 + p.ph)*1.2;
-    const a = p.ang + PH;
-    const x = G.cx + Math.cos(a)*p.rr*Z + breath;
-    const y = cy0 + ((p.u - 0.5)*G.treeH + Math.sin(a)*p.rr*SQ)*Z + breath*0.3;
+    const a = p.ang + PH + (1 - ap) * 1.9;
+    const rr = p.rr * (1 + 0.42 * (1 - ap));
+    const x = G.cx + Math.cos(a)*rr*Z + breath;
+    const y = cy0 + ((p.u - 0.5)*G.treeH + Math.sin(a)*rr*SQ)*Z + breath*0.3;
     const crest = p.haze ? 0 : Math.pow(Math.max(0, -Math.sin(a)), 1.5);   // 亮带跟着转
     const base = p.haze ? 0.028 : (0.056 + 0.260*crest);   // 定标依据见 §6.2「形状内亮像密度」，不是全屏占比
-    ctx.globalAlpha = Math.min(1, alpha*(base + 0.07*Math.sin(t*0.002+p.ph)));
+    ctx.globalAlpha = Math.min(1, alpha*ap*(base + 0.07*Math.sin(t*0.002+p.ph)));
     const sp = p.light ? SP.gold : (p.haze ? SP.starC : (p.u>0.55?SP.treeA:SP.treeB));
     const R = sp.__r, k = p.light?1.5:1;
     ctx.drawImage(sp, x-R*k/DPR, y-R*k/DPR, sp.width/DPR*k, sp.height/DPR*k);
   }
-  // 树顶星（呼吸 + 可点）
+  // 树顶星（呼吸 + 可点）；开场里它最后才亮
   const s = topper(); const b = 0.75 + 0.25*Math.sin(t*0.0028);
-  ctx.globalAlpha = alpha*b;
+  ctx.globalAlpha = alpha*b*(growP < 1 ? sstep(0.70, 0.92, growP) : 1);
   const sp = SP.starBig, R = sp.__r;
   ctx.drawImage(sp, s.x-R/DPR, s.y-R/DPR, sp.width/DPR, sp.height/DPR);
   ctx.globalAlpha=1;
@@ -678,9 +709,9 @@ function drawPool(t, dt){
 let running = true;
 const ONLY = Q.get('only');
 function Q0(k){ try { return new URLSearchParams(location.search).get(k); } catch(_) { return null; } }
-/* v1.9：默认 **direct** —— 一打开就是"树 + 底座盘 + 雪"这张画面，没有散星→雪橇→拼字的开场链。
-   想要旧开场：地址后加 ?mode=chain，或把 content.js 的 intro.mode 改成 "chain"。 */
-const INTRO_MODE = (Q0('mode') || X.intro?.mode || 'direct').toLowerCase();
+/* v1.9：默认 **grow** —— 打开时树自底向上螺旋生长、相机同时绕树转一圈（约 4.2s）后落回定标机位。
+   direct = 一打开就是终态；chain = 旧的散星→雪橇→树→拼字粒子链。地址后加 ?mode=direct / ?mode=chain 临时切换。 */
+const INTRO_MODE = (Q0('mode') || X.intro?.mode || 'grow').toLowerCase();
 
 /* -------------------------------------------------------------------------
    v1.8 WebGL 星河树（refs/galaxy-christmas-tree 移植，见 assets/tree-gl.js）
@@ -738,7 +769,10 @@ function glTick(now, dt){
   let intro = 1;
   if (st === 'idle' || st === 'sparks' || st === 'sledge') intro = 0;
   else if (st === 'tree') intro = Math.min(1, (now - SM.stageStart) / (stageDur('tree') * (SM.fast ? 0.28 : 1)));
+  else if (st === 'grow') intro = growP;
   GL.setIntro(reduce ? 1 : intro);
+  /* 旧版 assets/tree-gl.js 没有这个接口（浏览器缓存），缺了就只生长不转，不能因为它整块报错 */
+  if (GL.setIntroYaw) GL.setIntroYaw(st === 'grow' ? growYaw() : 0);
   GL.setVisible(!(st === 'idle' || st === 'sparks' || st === 'sledge'));
   GL.setFloorVisible(MODE.gl < 0.55);                  // v2.1：炸开时金色底座盘退掉，星云才不被抢戏
   GL.setSceneDark(st === 'word' ? 0.34 : 1);             // word 幕给拼字让位（同 2D 的 0.28 档）
@@ -775,6 +809,7 @@ function loop(now){
     if (fps<48 && degrade<2) degrade++; else if (fps>58 && degrade>0) degrade--;
   }
   if (!SM.hold && SM.state!=='idle' && SM.state!=='ready') advance(now);
+  growTick(now);
   orbit2DTick(dt);                     // 2D 降级路径的伪轨道（GL 在跑时这组数没人看）
   morphTick(Math.min(0.25, dtr));            // v2.3：开合动画按**真实时间**走（掉帧时不要变成慢动作，和自转同一个坑）
 
@@ -1472,9 +1507,12 @@ fillChrome();
 loadFonts().then(ok=>{
   wordPts = null;                       // 字体状态变了就重采一次（只在开场前）
   if (INTRO_MODE !== 'chain' && !Q.get('stage')){
-    goDirect(); armGestureUnlock();      // ← 打开就是这张画面
+    const grow = INTRO_MODE === 'grow' && !reduce && !MODE.hold;
+    if (grow) goGrow(); else goDirect();      // ← 打开就是这张画面（grow 时先长出来）
+    armGestureUnlock();
     if (MODE.hold) { prepareText(); preparePhotos(); }
-    else { setTimeout(() => { prepareText(); preparePhotos(); }, 1400); }   // 首屏稳定后再干活，不抢首帧带宽
+    /* 采样文字要上传 3MB attribute、照片要建纹理：都推到开场播完之后，别在生长动画里卡一下 */
+    else { setTimeout(() => { prepareText(); preparePhotos(); }, grow ? GROW_MS + 400 : 1400); }
     const st = Q.get('stage');
     if (st) runStageDebug(st);           // 仍然允许 ?stage=word 之类单独调试某一幕
     return;

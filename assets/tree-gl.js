@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 20:17 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-08 21:27 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -1305,6 +1305,9 @@ void main(){
       this.autoSpin = opts.autoSpin === false ? 0
         : (typeof opts.autoSpin === 'number' ? opts.autoSpin : ORBIT.spin);
       this.intro = 0;
+      /* [开场] 相机专用偏航：只加在取景上，不进 yaw/targetYaw。
+         开场转完归零，树的终态机位（§6.2 定标）与拖拽/自转那套阻尼都不受影响。 */
+      this.introYaw = 0;
       /* 亮度标定旋钮：源码里这三个数是写死的，我们按参考片的实测亮度重标定（见 DESIGN.md §6.2） */
       this.exposure = opts.exposure != null ? opts.exposure : 1.05;
       this.bloomStrength = opts.bloom != null ? opts.bloom : 0.62;
@@ -1520,6 +1523,7 @@ void main(){
 
     /* ---------- 对外状态 ---------- */
     setIntro(p) { this.intro = clamp(p, 0, 1); }
+    setIntroYaw(rad) { this.introYaw = +rad || 0; }
     setVisible(v) { this.treeVisible = !!v; }
     setFloorVisible(v) { this.floorVisible = !!v; }
     setSpin(on) { this.autoSpin = on ? ORBIT.spin : 0; if (!on) this.targetYaw = this.yaw; }
@@ -1548,7 +1552,8 @@ void main(){
        把 NDC 反投影成射线，再沿射线找第一个落进"树轮廓圆锥"的点。 */
     cameraBasis() {
       const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-      const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+      const camYaw = this.yaw + this.introYaw;           // [开场] 与 frame() 同一口径
+      const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
       const dv = this.dollyVec();
       const eye = [this.distance * cp * cy + dv[0], this.targetY + this.distance * sp + dv[1], this.distance * cp * sy + dv[2]];
       const tx = 0 + dv[0], ty = this.targetY + dv[1], tz = 0 + dv[2];
@@ -1895,7 +1900,8 @@ void main(){
     dollyVec() {
       if (!this.dolly) return [0, 0, 0];
       const dx = this.dolly * this.worldHalfW(this.distance);
-      return [Math.sin(this.yaw) * dx, 0, -Math.cos(this.yaw) * dx];   // 世界系里的相机右轴
+      const camYaw = this.yaw + this.introYaw;           // [开场] 相机右轴跟着开场偏航走
+      return [Math.sin(camYaw) * dx, 0, -Math.cos(camYaw) * dx];   // 世界系里的相机右轴
     }
     setPhotoPan(f) { this.photoPan = clamp(typeof f === 'number' ? f : 0, -1, 1); }
     setPhotoPanY(f) { this.photoPanY = clamp(typeof f === 'number' ? f : 0, -1, 1); }   // [v2.6] 横图放字带上方，需要竖向落点
@@ -2046,7 +2052,9 @@ void main(){
       if (this.pulseStrength) { this.pulseAge += dt; if (this.pulseAge > 3.2) this.pulseStrength = 0; }
 
       /* 相机 */
-      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+      const camYaw = this.yaw + this.introYaw;           // [开场] 相机绕树转，树本体与 pose 都不动
+      const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
       const dv = this.dollyVec();                     // [v2.4] 分栏：整个机位左右横移
       const ex = this.distance * cp * cy + dv[0], ey = this.targetY + this.distance * sp + dv[1], ez = this.distance * cp * sy + dv[2];
       const aspect = this.renderW / this.renderH;
@@ -2269,6 +2277,7 @@ this._tick('blurV');
       errors: t.errors,
       impl: t,
       setIntro: (p) => t.setIntro(p),
+      setIntroYaw: (rad) => t.setIntroYaw(rad),
       setVisible: (v) => t.setVisible(v),
       setFloorVisible: (v) => t.setFloorVisible(v),
       setSceneDark: (k) => t.setSceneDark(k),

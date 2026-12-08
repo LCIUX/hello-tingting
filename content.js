@@ -27,9 +27,11 @@ window.XMAS = {
     distance: { min: 12, max: 36 } // 与拍摄源项目一致的夹取
   },
 
-  /* ---- 开场模式（§4.1）：direct = 打开就是终态；chain = 旧的散星→雪橇→树→拼字粒子链 ----
-     v2.0 里 chain 只演粒子，页面上不会再出现任何屏文字；也可用 ?mode=chain 临时切换。 */
-  intro: { mode: "direct" },
+  /* ---- 开场模式（§4.1）----
+     grow   = 打开时树自底向上螺旋生长、相机同时绕树转 growTurns 圈后落回定标机位（默认）
+     direct = 打开就是终态；chain = 旧的散星→雪橇→树→拼字粒子链
+     也可用 ?mode=direct / ?mode=chain 临时切换；系统开了"减弱动态效果"时一律 direct。 */
+  intro: { mode: "grow", growMs: 4200, growTurns: 1 },
 
   /* ---- 点树炸开后凝出的话（v2.1）。写成数组就是两行；也可以一句字符串 ---- */
   morphText: ["听听，", "圣诞快乐呀"],
