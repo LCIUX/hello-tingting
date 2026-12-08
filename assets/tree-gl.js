@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 22:16 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-08 22:26 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -2026,7 +2026,10 @@ void main(){
     frame(dtMs) {
       const gl = this.gl;
       if (!gl || this.errors.length) return false;
-      const dt = Math.min(0.05, (dtMs || 16) / 1000);
+      /* dtMs=0 是合法值（同一帧第二回调），不能被 || 吞成 16ms——那等于每帧白送一次自转；
+         负数（回前台首帧时间戳倒挂）也只当 0，否则 elapsed 倒退、targetYaw 暴跳。 */
+      const ms = Math.max(0, Number.isFinite(dtMs) ? dtMs : 16);
+      const dt = Math.min(0.05, ms / 1000);
       this.elapsed += dt;
       const t = this.elapsed;
 
@@ -2037,7 +2040,7 @@ void main(){
       /* 自转：只要还有活跃指针就不转，松手立即恢复（源项目 :984-986 的 !dragging.size） */
       /* 自转是匀速累加，用真实时间（sdt），掉帧时不该跟着 dt 的夹取一起变慢；
          追赶量另外用被夹过的 dt，这样卡顿不会变成"跳一大格"。 */
-      const sdt = Math.min(0.25, (dtMs || 16) / 1000);
+      const sdt = Math.min(0.25, ms / 1000);
       if (this.autoSpin && !this.dragging) this.targetYaw += sdt * this.autoSpin;
       /* 阻尼：开场生长期（intro<0.9）手感更绵、成形后收紧到几乎跟手（:989-992） */
       const camDamp = 1 - Math.exp(-dt * (this.intro < 0.9 ? ORBIT.dampSoft : ORBIT.dampFirm));

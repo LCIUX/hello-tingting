@@ -682,6 +682,7 @@ function drawPool(t, dt){
 }
 /* ---------- 主循环（§13：单 rAF、时间插值、后台暂停） ---------- */
 let running = true;
+let rafId = 0, rafTag = 0;   // 在飞的回调 id + 链号（防止切标签页回来出现两条 rAF 链）
 const ONLY = Q.get('only');
 function Q0(k){ try { return new URLSearchParams(location.search).get(k); } catch(_) { return null; } }
 /* v1.9：默认 **grow** —— 打开时树自底向上螺旋生长、相机同时绕树转一圈（约 4.2s）后落回定标机位。
@@ -772,8 +773,13 @@ function glTick(now, dt){
 
 function loop(now){
   if (!running) return;
-  requestAnimationFrame(loop);
+  /* 只准一条链：切走再回来时，隐藏前挂起的旧回调会被浏览器续上，visibilitychange 里
+     又补一条新链——多出来的链每帧 dtr≈0，白跑一整帧还把 0 喂给 GL.frame。链号让旧链
+     的回调一进门就作废：不管浏览器先派事件还是先放回调，最终都只剩一条。 */
+  const tag = ++rafTag;
+  rafId = requestAnimationFrame((ts) => { if (tag === rafTag) loop(ts); });
   let dtr = (now-last)/1000; last = now;
+  if (!(dtr > 0)) dtr = 0;                       // 回前台首帧时间戳可能倒挂，负数不能进 dt
   if (dtr > dtMax) dtMax = dtr;                  // 卡顿探针（__dbg 里 dtMax 接近 1s = 掉帧严重）
   let dt = dtr;
   if (dt>0.05) dt = 0.05;                        // 掉帧不失真
@@ -845,6 +851,7 @@ function loop(now){
 document.addEventListener('visibilitychange', ()=>{
   running = !document.hidden;
   if (running) { last = performance.now(); requestAnimationFrame(loop); }
+  else cancelAnimationFrame(rafId);              // 隐藏时把在飞的回调掐掉，回来只重建一条
 });
 
 /* ===========================================================================
