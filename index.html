@@ -1090,22 +1090,26 @@ let lastPulse = null;                    // {gl, hit, x, y}：__dbg 里能看到
      scatter = phase 的前段，text = phase 的后段
    所以**展开时**是"先炸开、后成字"，**收回时**自动变成"字先散、树再合"——
    不需要两套时间线，也不会出现"树已经合上了字还在半空"那种打架。
-   [v2.11] 中间多了一站：phase 停在 PH_NEB 时是"星云照片海"（树散尽、照片全浮出、字还没开始），
-   所以点树先进照片海，再点一下才进文字 + 照片墙；回树仍然是一步到底。 */
+   [v2.11] 中间多了一站：先照片海、再文字 + 墙。
+   [v2.14] 第二页不再停在"字还没起"的相位——一路走到 phase 1，照片海里就把字凝出来（居中）；
+   第三页相对第二页只多两件事：机位横移把字送去左边、照片墙接棒浮动的照片海。
+   手机竖屏没有第三页：第二页就是最后一页，点照片全屏、点字回树。回树仍然一步到底。 */
 const MX = Array.isArray(X.morphText) ? X.morphText : String(X.morphText || '听听，圣诞快乐呀').split('\n');
 const MOPT = X.morph || {};
 const MORPH_FIX = Q0('morph');
 const Q_DOLLY = Q0('dolly') !== null ? cl(parseFloat(Q.get('dolly'))||0, -1, 1) : null;
 const Q_PPHOTO = Q0('ppan') !== null ? cl(parseFloat(Q.get('ppan'))||0, -1, 1) : null;            // ?morph=1 = 直接定格在"字已成形"
-const PH_NEB = 0.42;                     // [v2.11] 星云照片海的相位落点：scatter 刚好满、text 还没起
+const PH_NEB = 0.42;                     // scatter/text 的分界相位：前 42% 树→星云，后 58% 星云→字
+                                         // （v2.14 起它只是动画分界，不再是某一页的落点）
 const MODE = { want:'tree', stage:0, phase:0, gl:0, ready:false, t0:0, hold: Q0('morph') !== null,
                pan:0, wall:0 };               // v2.4：pan 0 = 居中（竖屏），1 = 文字靠左 / 照片靠右；v2.9：wall 0→1 = 桌面照片墙出场
                                            // v2.11：stage 0 = 树，1 = 星云照片海，2 = 文字 + 照片墙
+                                           // [v2.14] 1 = 照片海 + 居中字；2 = 字靠左 + 墙（手机竖屏到不了 2）
 if (MODE.hold){ MODE.stage = 2; MODE.want = 'text'; }   // ?morph=0~1：把相位钉死在某一帧，截图取证专用
 function morphTick(dt){
   if (MODE.hold) MODE.phase = cl(parseFloat(MORPH_FIX) || 0, 0, 1);
   else {
-    const target = MODE.stage === 0 ? 0 : (MODE.stage === 1 ? PH_NEB : 1);
+    const target = MODE.stage === 0 ? 0 : 1;   // [v2.14] 第二页就把字凝出来（居中）；第三页只换机位与墙
     const step = dt / (MOPT.seconds || 1.7);
     if (MODE.phase < target) MODE.phase = Math.min(target, MODE.phase + step);
     else if (MODE.phase > target) MODE.phase = Math.max(target, MODE.phase - step);
@@ -1113,19 +1117,21 @@ function morphTick(dt){
   const sc = cl(MODE.phase / PH_NEB, 0, 1);                        // 前 42%：树 → 星云
   const tx = cl((MODE.phase - PH_NEB) / (1 - PH_NEB), 0, 1);      // 后 58%：星云 → 字
   MODE.gl = sc;
-  /* [v2.7.1] 文字模式里花体祝福语也退场（与 GL 侧星体同一判据：只要目标态是字就藏，
-     收回途中立刻淡回）。每帧按目标态刷类名，比散在各个进出场分支里可靠。 */
-  document.getElementById('corner').classList.toggle('hide', MODE.stage === 2);
+  /* [v2.7.1] 文字模式里花体祝福语也退场。[v2.14] 判据从"第几页"改成"字成形没有"：
+     第二页现在也有字了，按页判会让祝福语和粒子字叠在一起。 */
+  document.getElementById('corner').classList.toggle('hide', MODE.phase > 0.62);
   /* 每帧都刷三条 uniform（三个 float 的开销可以忽略），
      这样沙箱软渲染把 dt 夹住、相位停在原地时也不会出现"uniform 忘了更新"的假象 */
   /* 分栏是"滑过去"的，不是跳过去：照片长大的同时文字往左滑，两者用同一条缓动，看起来是一件事 */
   const isFocus = (GL ? GL.focus >= 0 : P2D.focus >= 0);
-  const wantPan = (SPLIT && isFocus) ? 1 : 0;
+  /* [v2.14] 手机竖屏：没有第三页，点照片是"全屏看一张"，不分栏、不横移，字直接淡出让位 */
+  const portPhone = SPLIT && !LAND;
+  const wantPan = (SPLIT && !portPhone && isFocus) ? 1 : 0;
   MODE.pan += (wantPan - MODE.pan) * Math.min(1, dt * 4.0);
   /* [v2.9] 桌面文字态：左 2/5 是字，右 3/5 是照片墙（原生移植 React Bits DriftWall）。
      墙只在桌面、字已成形、且没在放大某张照片时出场；手机分栏继续走上面的 pan 逻辑。
      门槛 0.72 是"字基本拼完"的位置——先看到字成形，再滑到左边、墙跟着淡入。
-     [v2.11] 手机**横屏**也出墙（竖屏不行：字和墙抢同一条竖带）；手机竖屏仍走 pan。 */
+     [v2.11] 手机**横屏**也出墙；[v2.14] 手机竖屏干脆没有第三页，wallOK 恒假只是双保险。 */
   const wallOK = !SPLIT || LAND;
   const wallWant = (wallOK && !!GL && MODE.stage === 2 && MODE.phase > 0.72 && !isFocus) ? 1 : 0;
   MODE.wall += (wallWant - MODE.wall) * Math.min(1, dt * 3.2);
@@ -1145,7 +1151,8 @@ function morphTick(dt){
     /* 不分栏（桌面）也要给 panY：高清层的落点是 H*0.44（下面留一条给日期与引导语），
        而 GL 的放大照片默认落在视轴正中——不给偏移的话，mix 到 0.995 换层那一帧会往上跳 46px。
        panY = 1 - 2y/H（u 轴朝上、css y 朝下）。 */
-    const lb = SPLIT ? splitBox(focusAR()) : { bw:0.92, bh:0.70, panX:0, panY:1 - 2 * 0.44 };
+    const lb = portPhone ? { bw:0.98, bh:0.96, panX:0, panY:0 }      // [v2.14] 竖屏点照片 = 铺满整屏
+                 : SPLIT ? splitBox(focusAR()) : { bw:0.92, bh:0.70, panX:0, panY:1 - 2 * 0.44 };
     const sp = SPLIT ? SPLITP() : { dolly:0, fx:1 };
     /* [v2.9] 桌面：dolly 0.65 把字心推到 ≈0.20W（左 2/5 的中点附近）；字再按"吃掉左带六成宽"放大。
        但屏幕字盒封顶 300px：投影把小屏的字等比放大，点数却固定，1920 全屏时 374px 的字盒密度只剩
@@ -1175,11 +1182,11 @@ function morphTick(dt){
        横屏：字只是挪到左边，不该退——分栏的意思就是"话和照片同时看得见"。 */
     /* 分栏时一字不退：退到 0.84 都会让 mix 残留星云位移、字形直接散架（实测亮粒子少 38%）。
        不分栏（桌面）才让字淡掉，画面只留一个主角。 */
-    const dim = 1 - (SPLIT ? 0 : 0.96) * cl(GL.focusMix || 0, 0, 1);
+    const dim = 1 - (SPLIT && !portPhone ? 0 : 0.96) * cl(GL.focusMix || 0, 0, 1);
     GL.setTextAmount(smooth(tx) * dim);
     GL.setTextTwist(Math.sin(MODE.phase*Math.PI)*1.0);
   } else {
-    g_textDim = 1 - (SPLIT ? 0 : 0.96) * P2D.mix;     // 2D 同一条规则（每帧都刷，收回后自然回到 1）
+    g_textDim = 1 - (SPLIT && !portPhone ? 0 : 0.96) * P2D.mix;     // 2D 同一条规则（每帧都刷，收回后自然回到 1）
   }
 }
 function smooth(x){ return x*x*(3-2*x); }
@@ -1285,6 +1292,10 @@ function photoFocusBox(ar){
   /* 分栏（手机）：照片收到右边或字带上下；不分栏（桌面）：居中吃满画面。
      数值必须与 GL 那边 setFocusBox / setPhotoPan(Y) 传过去的同一套，否则交接会错位。 */
   ar = ar || 0.75;
+  if (SPLIT && !LAND){                          // [v2.14] 手机竖屏：点照片全屏，按整屏 contain-fit
+    const w = Math.min(W * 0.98, H * 0.96 * ar);
+    return { x: W / 2, y: H / 2, w, h: w / ar, dateAbove: false };
+  }
   if (!SPLIT) {
     const w = Math.min(W * 0.92, H * 0.70 * ar);
     return { x: W / 2, y: H * 0.44, w, h: w / ar, dateAbove: false };
@@ -1435,7 +1446,7 @@ function sampleLines(lines){
   }
   return out.length ? { pts: out } : null;
 }
-/* [v2.11] 三段式：0 = 树，1 = 星云照片海，2 = 文字 + 照片墙。
+/* [v2.11] 三段式：0 = 树，1 = 星云照片海 + 居中字，2 = 字靠左 + 照片墙（[v2.14] 手机竖屏只有前两段）。
    每次换段都把"上一段留下的放大照片"清掉——不然会带着一张放大的照片进下一段。 */
 function goStage(n){
   MODE.stage = n;
@@ -1453,7 +1464,9 @@ function goStage(n){
 /* [v2.11] "点到字了吗"：字块的屏幕框（css px）外扩一圈。字还没拼出来（phase 太低）时不算数，
    否则刚进最后一页、在字还没成形的地方点一下就被送回树。 */
 function textHit(x, y){
-  if (MODE.stage !== 2 || MODE.phase < 0.62) return false;
+  /* [v2.14] 手机竖屏的最后一页就是第二页（没有墙），"点字回树"在那一页同样算数 */
+  const last = MODE.stage === 2 || (MODE.stage === 1 && SPLIT && !LAND);
+  if (!last || MODE.phase < 0.62) return false;
   if (!GL || !GL.screenOfText) return false;
   const t = GL.screenOfText(); if (!t) return false;
   const pad = Math.max(16, (t.b - t.t) * 0.10);
@@ -1464,9 +1477,15 @@ function onTap(cx, cy){
   /* [v2.1] 优先级：放大着的照片先收回去 → 星云里点照片放大 → 换段。
      顺序不能换：照片在字的前面，先判照片才不会"点照片却把整段收回"。
      [v2.11] 换段规则：树 → 点中树才进照片海；照片海 → 点空白进最后一页；
-     最后一页 → 只有点字才回树（点照片是放大，点空白什么都不做）。 */
+     最后一页 → 只有点字才回树（点照片是放大，点空白什么都不做）。
+     [v2.14] 手机竖屏例外：整屏都是照片海，照片优先会让"点字回树"永远点不到，
+     所以竖屏第二页先判字；且竖屏没有第三页，点空白就留在照片海。 */
   if (GL && GL.focus >= 0){ GL.focusPhoto(-1); lastPulse = { photo:'unfocus' }; return; }
   if (P2D.focus >= 0){ P2D.focus = -1; return; }
+  const portPhone = SPLIT && !LAND;
+  if (portPhone && MODE.stage === 1 && MODE.gl > 0.5 && textHit(cx, cy)){
+    goStage(0); lastPulse = { text:'home' }; return;
+  }
   if (MODE.stage > 0 && MODE.gl > 0.5){
     if (GL){
       const i = GL.pickPhoto(cx / (W || 1), cy / (H || 1));
@@ -1476,7 +1495,7 @@ function onTap(cx, cy){
       if (i >= 0){ P2D.focus = i; lastPulse = { photo:i }; return; }
     }
   }
-  if (MODE.stage === 1){ goStage(2); return; }
+  if (MODE.stage === 1){ if (!portPhone) goStage(2); return; }
   if (MODE.stage === 2){ if (textHit(cx, cy)) goStage(0); return; }
   if (GL && GL.pulse){                                  // 命中与否由 GL 侧射线求交决定（§4.4）
     const hit = GL.pulse(cx / (W||1), cy / (H||1));   // 先给指尖一记涟漪，再决定要不要炸开
