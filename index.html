@@ -72,10 +72,10 @@ body{
 }
 #corner.on{opacity:.92}
 #corner.hide{opacity:0}      /* 文字模式（点树炸字）里整条退场，回到树形自动淡回 */
-/* 竖屏：树几乎占满宽度，没有"树的左边"可放——收到右上方，避开音符按钮 */
+/* 竖屏：树几乎占满宽度，英文祝福语水平居中；纵向仍下移一档避开音符按钮 */
 @media (orientation:portrait){
   #corner{
-    left:auto;right:calc(var(--sa-r) + 6px);
+    left:50%;right:auto;width:max-content;transform:translateX(-50%);
     top:max(calc(var(--sa-t) + 54px), 12vh)
   }
 }
