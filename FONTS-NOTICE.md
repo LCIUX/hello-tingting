@@ -5,7 +5,7 @@
 | 文件 | 字体 | 作者 / 来源 | 许可 |
 | --- | --- | --- | --- |
 | `xmas-title.woff2` | Ma Shan Zheng（马善政毛笔楷书） | 马善政，via Google Fonts | SIL Open Font License 1.1 |
-| `xmas-flower.woff2` | Dancing Script 600 |Impasterto（Pablo Impallari）, via Google Fonts | SIL Open Font License 1.1 |
+| `xmas-flower.woff2` | Alex Brush | Robert E. Leuschke（TypeSETit）, via Google Fonts | SIL Open Font License 1.1 |
 
 两者均为 OFL-1.1，允许随作品再分发，条件是不得单独售卖字体本身、修改后不得使用原名、
 并保留本许可声明。完整条款见 <https://openfontlicense.org/>（原文亦随上游 Google Fonts

@@ -17,7 +17,7 @@
   但不代表任何人有转载、爬取、二次发布的权利。
 
 ## 第三方素材
-- 字体：Ma Shan Zheng（马善政毛笔楷书）、Dancing Script，取自 Google Fonts，
+- 字体：Ma Shan Zheng（马善政毛笔楷书）、Alex Brush，取自 Google Fonts，
   均为 SIL Open Font License 1.1；为体积做了子集化后随页分发，详见 `FONTS-NOTICE.md`。
 - `assets/audio/bgm.mp3`：用 ffmpeg 本地合成的柔和圣诞风和弦占位音，不含任何第三方录音或采样。
 
