@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 21:57 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-08 22:16 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -81,7 +81,7 @@
       "",
       "  base = mix(base, c0, secondaryBlend * 0.45);",
       "  float crown = smoothstep(7.4, 9.4, yPos);",
-      "  return mix(base, c0 * 1.18 + vec3(0.04, 0.14, 0.26), crown * 0.36);",
+      "  return mix(base, c0 * 1.18 + vec3(0.25, 0.16, 0.04), crown * 0.36);",
       "}",
       "",
       "void main() {",
@@ -313,7 +313,7 @@
       "  }",
       "  if (textAmount > 0.0) {   // [移植改动 F] 字比星云亮且点径更小，笔画才读得出",
       "    float tGlint = fract(aPhase * 97.131);",
-      "    vec3 tWarm = vec3(0.90, 0.96, 1.0);",
+      "    vec3 tWarm = vec3(1.0, 0.94, 0.85);",
       "    col = mix(col, tWarm * (0.62 + 1.25 * tGlint), textAmount * 0.92);",
       "    float tSize = mix(1.9, 4.6, tGlint) * clamp(u_pixelScale / 850.0, 0.9, 1.45);",
       "    gl_PointSize = mix(gl_PointSize, min(tSize, u_maxPoint), textAmount);",
@@ -399,7 +399,7 @@
       "",
       "  vec3 emission = v_color * glow;",
       "  if (v_kind == 11) {",
-      "    emission += vec3(0.93, 0.97, 1.0) * 0.50 * exp(-rr * 40.0);",
+      "    emission += vec3(1.0, 0.94, 0.95) * 0.50 * exp(-rr * 40.0);",
       "  }",
       "  if (v_rippleBoost > 0.01) {",
       "    emission += (u_starCore * 0.12 + v_color * 0.72) * glow * v_rippleBoost;",
@@ -643,7 +643,7 @@
       "  vec3 frost = mix(vec3(0.82, 0.93, 1.0), u_tint, 0.12);",
       "  float facing = dot(vec2(uv.x, -uv.y), v_lightDir);",
       "  float warm = v_warmth * smoothstep(-0.48, 0.52, facing);",
-      "  vec3 ice = mix(frost, vec3(0.60, 0.84, 1.0), warm);",
+      "  vec3 ice = mix(frost, vec3(1.0, 0.78, 0.43), warm);",
       "  vec3 light = ice * (crystal * (0.55 + 0.30 * warm) + halo) + vec3(0.30 * crystal * glint);",
       "  fragColor = vec4(light * mask * v_alpha * (1.0 - 0.24 * v_defocus), 1.0);",
       "}",
@@ -727,7 +727,7 @@
       "  float intensity = 0.048 * center * shimmer * envelope * fadeScatter * reveal;",
       "  vec3 col = u_ribbonColor * depth * intensity",
       "           + u_ribbonColor * leadGlow * center * 0.18",
-      "           + (u_ribbonColor * 0.16 + vec3(0.05, 0.07, 0.08)) * comet * center * depth;",
+      "           + (u_ribbonColor * 0.16 + vec3(0.08, 0.07, 0.05)) * comet * center * depth;",
       "",
       "  fragColor = vec4(col, intensity + leadGlow * 0.08 + comet * center * 0.06);",
       "}",
@@ -823,18 +823,16 @@ void main(){
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-  /* ===== 主题：冰蓝白星河（把参考项目默认的 pinkGold 整体换成蓝白）=====
-     亮度按原主题逐档对过（0.299R+0.587G+0.114B）：金色系换成蓝白后每档亮度差在 ±5% 以内，
-     所以曝光、bloom、点径那套 §6.2 定标一个都不用动，变的只有色相。 */
+  /* ===== 主题：粉金星河（参考项目的默认主题 pinkGold，数值原样照搬） ===== */
   const THEME = {
-    id: 'iceBlue', name: '冰蓝白星河',
-    palette: [[1.05, 1.95, 3.30], [0.65, 1.55, 3.20], [2.85, 3.10, 3.45], [0.45, 0.95, 2.90], [2.10, 3.05, 3.90]],
-    starBody: [1.75, 2.65, 3.90],
-    starCore: [7.2, 8.8, 10.0],
-    skyBase: [0.003, 0.006, 0.014],
-    skyGlow: [0.005, 0.012, 0.030],
-    floorHaze: [0.008, 0.020, 0.045],
-    ribbonColor: [1.85, 2.55, 3.35]
+    id: 'pinkGold', name: '粉金星河',
+    palette: [[2.35, 1.85, 0.96], [2.15, 1.18, 1.72], [3.15, 2.86, 3.00], [1.65, 0.78, 1.32], [3.65, 2.85, 1.65]],
+    starBody: [3.55, 2.26, 0.75],
+    starCore: [9.5, 8.6, 6.8],
+    skyBase: [0.006, 0.004, 0.006],
+    skyGlow: [0.015, 0.007, 0.005],
+    floorHaze: [0.030, 0.015, 0.008],
+    ribbonColor: [2.75, 2.18, 2.52]
   };
 
   /* ===== 画质档（照搬参考项目 QUALITY_PRESETS，数值按我们的页面重新标定） ===== */
@@ -1270,9 +1268,9 @@ void main(){
     '  float a = 1.0 - smoothstep(0.0, 0.012, d);',
     '  if (a <= 0.004) discard;',
     '  vec3 c = texture(u_tex, uv).rgb * u_exposure;',
-    '  /* 边缘一圈极细冰蓝：照片要像星河里的一片亮片，不是贴上去的白方块（§6.0）*/',
+    '  /* 边缘一圈极细暖金：照片要像星河里的一片亮片，不是贴上去的白方块（§6.0）*/',
     '  float ring = 1.0 - smoothstep(0.0, 0.009, abs(d + 0.002));',
-    '  c += vec3(0.70, 0.87, 1.0) * ring * 0.22;',
+    '  c += vec3(1.0, 0.86, 0.62) * ring * 0.22;',
     '  fragColor = vec4(c, a * u_alpha);',
     '}'
   ].join('\n');

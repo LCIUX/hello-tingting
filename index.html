@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#04070F">
+<meta name="theme-color" content="#06080F">
 <title>Merry Christmas, 听听 · 一棵能拖的树</title>
 <!-- DESIGN.md 实现：v2.0 —— **单屏、禁滚动、无正文**；互动只剩"拖树轨道 + 双指缩放 + 点树脉冲 + BGM"（§4/§4.3/§4.4/§7）。
 <!-- v1.9 的六屏版本（时间线/信纸/心形照片墙/新年签/彩蛋/摇一摇/烟花/祝福语）已整块删除，快照在 tools/legacy/index.v1.9.html。
@@ -13,17 +13,17 @@
 :root{
   color-scheme: dark;
   /* ---- §6.3 意图色板（全页唯一取色来源）---- */
-  --bg:#04070F; --bg-ice:#040812;
-  --dust-ice:#9CC9F5; --star-cool:#E4EEFF;
-  --tree-ice:#DCEBFF; --tree-cool:#9FC6F2;
-  --spark:#F2F8FF; --ink:#EEF4FF; --ice:#A9D4FF;
-  --scrim-34:rgba(4,7,15,.34); --scrim-62:rgba(4,7,15,.62);
-  --scrim-70:rgba(4,7,15,.70); --scrim-78:rgba(4,7,15,.78);
+  --bg:#06080F; --bg-warm:#0A0705;
+  --dust-gold:#DFAF72; --star-cool:#E8EDFB;
+  --tree-warm:#EDE0DC; --tree-cool:#E3D2E6;
+  --spark:#FFF3E6; --ink:#F4F1E8; --gold:#E9C46A;
+  --scrim-34:rgba(6,8,15,.34); --scrim-62:rgba(6,8,15,.62);
+  --scrim-70:rgba(6,8,15,.70); --scrim-78:rgba(6,8,15,.78);
   /* §12.2 排版尺度（v1.5 依 §6.0 下调标题）。v2.0 起只剩两处文字，--vh 随六屏一起删 */
   --fs-h1:clamp(21px,5.6vw,30px);
   --fs-body:clamp(16px,4.2vw,21px);
   --fs-date:clamp(13px,3.6vw,16px);
-  --fs-flower:clamp(13px,5vw,19px);
+  --fs-flower:clamp(26px,10vw,46px);
   --sa-t:max(env(safe-area-inset-top),12px);
   --sa-r:max(env(safe-area-inset-right),16px);
   --sa-b:max(env(safe-area-inset-bottom),20px);
@@ -54,16 +54,19 @@ body{
 .hasgl #sky{background:transparent}
 
 /* ---- §12.3 文字可读性：四档 scrim + 阴影 ---- */
-.tshadow{text-shadow:0 1px 2px rgba(0,0,0,.55),0 0 12px rgba(4,7,15,.85)}
+.tshadow{text-shadow:0 1px 2px rgba(0,0,0,.55),0 0 12px rgba(6,8,15,.85)}
 .scrim62{background:var(--scrim-62);border-radius:16px;padding:.9em 1.1em;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .scrim70{background:var(--scrim-70);border-radius:14px;padding:.55em .85em}
 .scrim78{background:var(--scrim-78);border-radius:14px;padding:.55em .85em}
 
-/* 左上角花体小字（两条参考片的共同点，§6.2） */
+/* 左上角花体字（两条参考片的共同点，§6.2） */
 #corner{
   position:fixed;z-index:6;left:calc(var(--sa-l) + 6px);top:calc(var(--sa-t) + 4px);
   font-family:"XMasFlower",cursive;font-weight:600;font-size:var(--fs-flower);
-  color:var(--ink);letter-spacing:.02em;opacity:0;transition:opacity 1.2s ease
+  color:var(--ink);letter-spacing:.02em;opacity:0;transition:opacity 1.2s ease;
+  /* 放大后压在画布上：辉光压掉 .tshadow 的暗边，字才有"发光"而不是"贴纸" */
+  text-shadow:0 2px 6px rgba(6,8,15,.55),0 0 16px rgba(255,214,170,.50),0 0 40px rgba(255,186,140,.28);
+  pointer-events:none
 }
 #corner.on{opacity:.92}
 
@@ -106,8 +109,8 @@ body{
    =========================================================================== */
 const X = window.XMAS || {};
 const COL = {
-  bg:[4,7,15], dust:[156,201,245], starCool:[228,238,255],
-  ice:[222,236,255], deep:[150,190,245], spark:[242,248,255], glow:[168,212,255]
+  bg:[6,8,15], dust:[223,175,114], starCool:[232,237,251],
+  warm:[237,224,220], cool:[227,210,230], spark:[255,243,230], gold:[233,196,106]
 };
 const Q = new URLSearchParams(location.search);   // 调试参数：?stage=&grade=&hold=&only=
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches && X.enable?.reducedMotion !== 'force';
@@ -162,12 +165,12 @@ function sprites(){
   // §6.0/§6.2：亮部要"极小而极亮"，全画面亮像占比目标 1%–2.5% → 星点半径压小
   SP.starC = makeSprite(COL.starCool, 0.62*DPR, true);
   SP.starW = makeSprite(COL.dust,   0.75*DPR, true);
-  SP.treeA = makeSprite(COL.ice,    2.2*DPR);
-  SP.treeB = makeSprite(COL.deep,   2.2*DPR);
-  SP.glow  = makeSprite(COL.glow,   1.25*DPR);
+  SP.treeA = makeSprite(COL.warm,   2.2*DPR);
+  SP.treeB = makeSprite(COL.cool,   2.2*DPR);
+  SP.gold  = makeSprite(COL.gold,   1.25*DPR);
   SP.snow  = makeSprite([240,244,255], 0.95*DPR, true);
   SP.word  = makeSprite(COL.spark,  GD().r*DPR);
-  SP.wordW = makeSprite(COL.ice,    GD().r*DPR);
+  SP.wordW = makeSprite(COL.warm,   GD().r*DPR);
   SP.starBig = makeSprite(COL.spark, 5.2*DPR);
 }
 
@@ -575,7 +578,7 @@ function drawTree(t, alpha){
     const crest = p.haze ? 0 : Math.pow(Math.max(0, -Math.sin(a)), 1.5);   // 亮带跟着转
     const base = p.haze ? 0.028 : (0.056 + 0.260*crest);   // 定标依据见 §6.2「形状内亮像密度」，不是全屏占比
     ctx.globalAlpha = Math.min(1, alpha*ap*(base + 0.07*Math.sin(t*0.002+p.ph)));
-    const sp = p.light ? SP.glow : (p.haze ? SP.starC : (p.u>0.55?SP.treeA:SP.treeB));
+    const sp = p.light ? SP.gold : (p.haze ? SP.starC : (p.u>0.55?SP.treeA:SP.treeB));
     const R = sp.__r, k = p.light?1.5:1;
     ctx.drawImage(sp, x-R*k/DPR, y-R*k/DPR, sp.width/DPR*k, sp.height/DPR*k);
   }
@@ -789,7 +792,7 @@ function loop(now){
   ctx.clearRect(0,0,cv.width,cv.height);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   if (GL) { glTick(now, dt); }                       // GL 在跑：2D 这张保持透明
-  else { ctx.fillStyle = 'rgb(4,7,15)'; ctx.fillRect(0,0,W,H); }
+  else { ctx.fillStyle = 'rgb(6,8,15)'; ctx.fillRect(0,0,W,H); }
 
   if (ONLY !== 'word' && !GL) { drawStars(t); drawDust(t); }
   // 树在开场后常驻；屏1 之外随滚动淡出（这里用滚动进度近似）
@@ -1126,7 +1129,7 @@ function drawFocusOverlay(){
   const rad = Math.min(w, h) * 0.055, A = 'source-over';
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = Math.round(26 * W / 390); ctx.shadowOffsetY = 10;
-  roundPath(ctx, x, y, w, h, rad); ctx.fillStyle = 'rgb(6,10,20)'; ctx.fill();
+  roundPath(ctx, x, y, w, h, rad); ctx.fillStyle = 'rgb(8,10,18)'; ctx.fill();
   ctx.restore();
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
   roundPath(ctx, x, y, w, h, rad); ctx.clip();
@@ -1134,13 +1137,13 @@ function drawFocusOverlay(){
   ctx.restore();
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
   roundPath(ctx, x, y, w, h, rad);
-  ctx.strokeStyle = 'rgba(176,216,255,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,222,164,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
   /* 日期压在卡片**下面**而不是照片里：截图本身到处是 UI，字叠上去就成了噪点 */
   if (rec.date){
     const fs = Math.round(cl(W * 0.036, 12, 17));
     ctx.font = '600 ' + fs + 'px "XMasFlower",-apple-system,sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(232,242,255,.62)';
+    ctx.fillStyle = 'rgba(255,243,230,.62)';
     /* 日期压在卡片**下面**而不是照片里：截图本身到处是 UI，字叠上去就成了噪点。
        横图落到字带上方时下面那条缝只够卡片自己喘气，日期就翻到卡片上头去。 */
     const dy = bx.dateAbove ? y - Math.round(H * 0.022) : y + h + Math.round(H * 0.016);
@@ -1189,7 +1192,7 @@ function drawPhotos2D(t, dt){
     ctx.drawImage(o.r.img, (o.r.img.naturalWidth - sw) / 2, (o.r.img.naturalHeight - sh) / 2, sw, sh,
                   rc.x - rc.w / 2, rc.y - rc.h / 2, rc.w, rc.h);
     ctx.restore();
-    ctx.strokeStyle = f ? 'rgba(186,222,255,.72)' : 'rgba(170,210,250,.42)';
+    ctx.strokeStyle = f ? 'rgba(255,224,170,.72)' : 'rgba(255,219,160,.42)';
     ctx.lineWidth = f ? 1.6 : 1.1; ctx.stroke();
   }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
