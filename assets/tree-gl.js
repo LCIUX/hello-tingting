@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-09 03:29 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-09 04:19 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -36,7 +36,7 @@
       "uniform vec3 u_textCenter;    // [移植改动 F] 字的中心（世界系）",
       "uniform float u_textTwist;    // [移植改动 F] 成形途中绕字心旋一下",
       "uniform float u_textScale;    // [v2.5] 手机分栏时整块字缩小（重采样太贵，直接乘）",
-      "uniform float u_textWord;     // [v2.18] #sky 矢量字面层淡入量：粒子字随它退成背后微光",
+      "uniform float u_textWord;     // [v2.20] #sky 矢量字面层接管量：→1 时粒子字亮度归零、彻底退场",
       "uniform float u_countdown;",
       "uniform float u_countdownRestore;",
       "uniform bool u_treeVisible;",
@@ -316,7 +316,8 @@
       "  v_text = textAmount;",
       "  if (textAmount > 0.0) {   // [v2.18] 字比星云亮，但点径统一、亮度恒定，笔画边界才利落",
       "    vec3 tWarm = vec3(1.0, 0.95, 0.88);",
-      "    col = mix(col, tWarm * (0.9 - 0.5 * u_textWord), textAmount * 0.95);",
+      "    col = mix(col, tWarm * (0.9 - 0.9 * u_textWord), textAmount * 0.95);",
+      "    col *= 1.0 - u_textWord;",
       "    float tSize = 2.4 * clamp(u_pixelScale / 850.0, 0.9, 1.45) * u_textScale;",
       "    // [v2.15] 点径必须跟 u_textScale 同比例：位置放大 k 倍而点径不变，覆盖密度按 k^2 掉，",
       "    // 笔画散成点阵（\"第三页字糊\"的根因）；同比例缩放后就是 scale=1 那版的等比放大，观感一致",
@@ -1465,7 +1466,7 @@ void main(){
       /* [v2.4] 横屏分栏：文字与放大照片各自沿"相机右轴"平移，单位是半屏宽的比例
          （-1 = 移到左边缘外，0 = 正中，+1 = 右边缘外）。竖屏一律 0，行为与 v2.3 完全一致。 */
       this.textTwist = 0;
-      this.textWord = 0;                    // [v2.18] #sky 矢量字面层淡入量（粒子字随它压暗）
+      this.textWord = 0;                    // [v2.20] #sky 矢量字面层接管量（粒子字随它退场）
       this.textPan = 0; this.photoPan = 0; this.photoPanY = 0; this.dolly = 0; this.textScale = 1;   // [v2.4] dolly：整个机位左右横移（分栏用）
       this.focusBox = [0.92, 0.70];   // 放大照片占屏比例 [宽, 高]；横屏分栏时页面会改成 [0.44, 0.84]
       this.textInfo = { lines: 0, points: 0, picked: 0 };
@@ -2283,7 +2284,7 @@ void main(){
     setScatter(v) { this.scatter = clamp(typeof v === 'number' ? v : 0, 0, 1); }
     setTextAmount(v) { this.textAmount = clamp(typeof v === 'number' ? v : 0, 0, 1); }
     setTextTwist(v) { this.textTwist = typeof v === 'number' ? v : 0; }
-    setWord2D(v) { this.textWord = clamp(typeof v === 'number' ? v : 0, 0, 1); }   // [v2.18] 矢量字面层接管量
+    setWord2D(v) { this.textWord = clamp(typeof v === 'number' ? v : 0, 0, 1); }   // [v2.20] 矢量字面层接管量
 
     /* 逐步错误探针：只有 opts.debug 为真时才付这点开销 */
     _tick(step) {
@@ -2403,7 +2404,7 @@ void main(){
       P.v3('u_textCenter', this.textAnchor());        // [v2.4] 分栏时机位横移后的文字锚点
       P.u('u_textScale', this.textScale);             // [v2.5] 手机分栏时整块字等比缩小
       P.u('u_textTwist', this.textTwist || 0);
-      P.u('u_textWord', this.textWord || 0);          // [v2.18] 矢量字面层淡入 → 粒子字让位
+      P.u('u_textWord', this.textWord || 0);          // [v2.20] 矢量字面层接管 → 粒子字退场
       P.u('u_scatterTwist', 1.35);
       P.u('u_intro', this.intro);
       P.u('u_countdown', -1);
