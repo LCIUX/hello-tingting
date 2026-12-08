@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 23:12 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-08 23:29 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -845,19 +845,22 @@ void main(){
   }
   float morph = smoothstep(0.0, 1.0, u_scatter);
   vec3 c = mix(u_crown, vec3(0.0, 5.1, 0.0), morph);   // 与 SDF 星的 scatter 落点一致
-  float pop = starP * (1.0 + 0.34 * sin(starP * 3.14159265));
+  /* [v2.7.2] 汇聚包络：文字模式 scatter→1 时星点缩没，且随 morph 收向中心；收回成树时
+     再随 scatter→0 摊回完整星形——和树本体同一条散/聚节奏，不再乍现。 */
+  float conv = 1.0 - smoothstep(0.02, 0.55, u_scatter);
+  float pop = starP * (1.0 + 0.34 * sin(starP * 3.14159265)) * conv;
   /* 振动：星刚展示完先抖一阵（约 1.2s 衰减），之后留一层细颤 */
   float vib = 0.0;
   if (u_shakeAge >= 0.0) vib = 0.10 * exp(-u_shakeAge * 2.2) + 0.006;
   float fx = sin(u_time * 23.0 + aPhase * 6.28318) + 0.55 * sin(u_time * 37.0 + aPhase * 12.566);
   float fy = cos(u_time * 19.0 + aPhase * 6.28318) + 0.55 * cos(u_time * 31.0 + aPhase * 9.4248);
-  vec2 sp = aStar * (1.02 * pop) + vec2(fx, fy) * vib;
+  vec2 sp = aStar * (1.02 * pop) + vec2(fx, fy) * vib * conv;
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(c + u_camR * sp.x + u_camU * sp.y, 1.0);
   gl_Position = clip;
   gl_PointSize = clamp(aSize * u_pixelScale * pop / max(clip.w, 0.1), 1.5, 42.0);
   float core = 1.0 - smoothstep(0.0, 0.55, length(aStar));
   v_color = mix(u_starBody, u_starCore, core * 0.72);
-  v_life = starP * (0.82 + 0.18 * sin(u_time * (1.3 + fract(aPhase * 7.0)) + aPhase * 20.0));
+  v_life = starP * (0.82 + 0.18 * sin(u_time * (1.3 + fract(aPhase * 7.0)) + aPhase * 20.0)) * conv;
 }`;
 
   const STARPART_FS = `#version 300 es
@@ -2408,15 +2411,18 @@ void main(){
     if (this.treeVisible) gl.drawElements(gl.TRIANGLES, this.ribN, gl.UNSIGNED_SHORT, 0);
 
       /* 3. 树顶五角星 */
-      /* [v2.7.1] 文字模式（scatter→1）星整组退场：点树炸字之后不该留一颗星飘在字顶上；
-         回到树形（scatter→0）自动复现。门控在绘制层，不动移植过来的 SDF 星源码。 */
-      const starShown = this.treeVisible && (this.scatter || 0) < 0.02;
+      /* [v2.7.2] 星随 scatter 参与散/聚（替代 v2.7.1 的 0.02 硬切，收回成树时不再乍现）：
+         SDF 星把 intro 乘上包络拉过渐显阈值，粒子星在顶点着色器里按同一条包络缩点、沿 morph 收向中心。
+         scatter ≥ 0.55 后整组不可见，直接跳过绘制。 */
+      const sc = this.scatter || 0;
+      const starEnv = 1 - smooth((sc - 0.02) / 0.53);
+      const starShown = this.treeVisible && sc < 0.55;
       const S = this.pStar;
       gl.useProgram(S.p);
       S.m4('projectionMatrix', this.proj);
       S.m4('modelViewMatrix', this.view);
-      S.u('u_time', t); S.u('u_pixelScale', this.pixelScale); S.u('u_scatter', 0);
-      S.u('u_intro', this.intro); S.u('u_countdownVisibility', 1);
+      S.u('u_time', t); S.u('u_pixelScale', this.pixelScale); S.u('u_scatter', sc);
+      S.u('u_intro', this.intro * starEnv); S.u('u_countdownVisibility', 1);
       S.u('u_starMax', Math.min(224, this.maxPoint));
       S.v3('u_starBody', THEME.starBody); S.v3('u_starCore', THEME.starCore);
       S.i('u_depthOnly', 0);
@@ -2424,14 +2430,14 @@ void main(){
       this._tick('star');
     if (starShown) gl.drawArrays(gl.POINTS, 0, 1);
 
-      /* 3b. 星体点云（v2.7：星"用粒子来做"，与 SDF 星同机位、同显隐；u_scatter 固定 0 与 SDF 星一致） */
+      /* 3b. 星体点云（v2.7：星"用粒子来做"，与 SDF 星同机位、同显隐；u_scatter 透传真实值参与散/聚） */
       if (starShown) {
         const SP = this.pStarP, bb = this.basis || this.cameraBasis();
         gl.useProgram(SP.p);
         SP.m4('projectionMatrix', this.proj);
         SP.m4('modelViewMatrix', this.view);
         SP.u('u_time', t); SP.u('u_pixelScale', this.pixelScale);
-        SP.u('u_intro', this.intro); SP.u('u_scatter', 0);
+        SP.u('u_intro', this.intro); SP.u('u_scatter', sc);
         SP.u('u_shakeAge', this.starShakeStart == null ? -1 : (t - this.starShakeStart));
         SP.v3('u_crown', [0, 9.93, 0]);
         SP.v3('u_camR', bb.r); SP.v3('u_camU', bb.u);
@@ -2441,8 +2447,8 @@ void main(){
         this._tick('starp');
       }
 
-      /* 3c. 树顶星爆发火花（v2.7） */
-      if (starShown && (this.burstAlive || this._burstDirty)) {
+      /* 3c. 树顶星爆发火花（v2.7；只在树形态里画，炸字瞬间就收） */
+      if (this.treeVisible && sc < 0.02 && (this.burstAlive || this._burstDirty)) {
         this._uploadBurst();
         const BP = this.pBurst;
         gl.useProgram(BP.p);
