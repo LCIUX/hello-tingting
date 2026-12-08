@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 23:29 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-09 02:12 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -315,7 +315,9 @@
       "    float tGlint = fract(aPhase * 97.131);",
       "    vec3 tWarm = vec3(1.0, 0.94, 0.85);",
       "    col = mix(col, tWarm * (0.62 + 1.25 * tGlint), textAmount * 0.92);",
-      "    float tSize = mix(1.9, 4.6, tGlint) * clamp(u_pixelScale / 850.0, 0.9, 1.45);",
+      "    float tSize = mix(1.9, 4.6, tGlint) * clamp(u_pixelScale / 850.0, 0.9, 1.45) * u_textScale;",
+      "    // [v2.15] 点径必须跟 u_textScale 同比例：位置放大 k 倍而点径不变，覆盖密度按 k^2 掉，",
+      "    // 笔画散成点阵（\"第三页字糊\"的根因）；同比例缩放后就是 scale=1 那版的等比放大，观感一致",
       "    gl_PointSize = mix(gl_PointSize, min(tSize, u_maxPoint), textAmount);",
       "  }",
       "  v_color = col;",
