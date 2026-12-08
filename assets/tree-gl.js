@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 22:33 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-08 23:03 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -502,7 +502,7 @@
       "  float aa = max(fwidth(sd), 0.006);",
       "  float coverage = 1.0 - smoothstep(-aa, aa, sd);",
       "  float center = exp(-dot(p, p) * 6.0);",
-      "  vec3 body = mix(u_starBody, u_starCore, center) * coverage;",
+      "  vec3 body = mix(u_starBody, u_starCore, center) * coverage * 0.22;   // [移植改动 G]",
       "",
       "  float r = length(p);",
       "  float ang = atan(p.y, p.x);",
@@ -820,6 +820,91 @@ void main(){
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
+  /* ===== [v2.7] 树顶星点云（用户要求"星星用粒子来做"） =====
+     源项目的星体是 1 个点的 SDF 精灵；这里把五角星轮廓与内部采样成一簇点精灵，
+     星面用 u_camR/u_camU 铺到世界系里（永远正对相机，和 SDF 精灵同一个朝向）。
+     SDF 精灵保留为星心 + 星芒 + 光晕，星体亮度在 port_tree 的移植改动 G 里压到 0.22。 */
+  const STAR_SHAPE = [
+    [0, 1], [0.27038122, 0.37214782], [0.95105652, 0.30901699], [0.43748599, -0.14214782],
+    [0.58778525, -0.80901699], [0, -0.46], [-0.58778525, -0.80901699], [-0.43748599, -0.14214782],
+    [-0.95105652, 0.30901699], [-0.27038122, 0.37214782]
+  ];
+
+  const STARPART_VS = `#version 300 es
+precision highp float;
+uniform mat4 projectionMatrix, modelViewMatrix;
+uniform float u_time, u_pixelScale, u_intro, u_scatter, u_shakeAge;
+uniform vec3 u_crown, u_camR, u_camU, u_starBody, u_starCore;
+in vec2 aStar; in float aPhase; in float aSize;
+out vec3 v_color; out float v_life;
+void main(){
+  float starP = smoothstep(0.70, 0.92, u_intro);
+  if (starP <= 0.001) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
+    v_color = vec3(0.0); v_life = 0.0; return;
+  }
+  float morph = smoothstep(0.0, 1.0, u_scatter);
+  vec3 c = mix(u_crown, vec3(0.0, 5.1, 0.0), morph);   // 与 SDF 星的 scatter 落点一致
+  float pop = starP * (1.0 + 0.34 * sin(starP * 3.14159265));
+  /* 振动：星刚展示完先抖一阵（约 1.2s 衰减），之后留一层细颤 */
+  float vib = 0.0;
+  if (u_shakeAge >= 0.0) vib = 0.10 * exp(-u_shakeAge * 2.2) + 0.006;
+  float fx = sin(u_time * 23.0 + aPhase * 6.28318) + 0.55 * sin(u_time * 37.0 + aPhase * 12.566);
+  float fy = cos(u_time * 19.0 + aPhase * 6.28318) + 0.55 * cos(u_time * 31.0 + aPhase * 9.4248);
+  vec2 sp = aStar * (1.02 * pop) + vec2(fx, fy) * vib;
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(c + u_camR * sp.x + u_camU * sp.y, 1.0);
+  gl_Position = clip;
+  gl_PointSize = clamp(aSize * u_pixelScale * pop / max(clip.w, 0.1), 1.5, 42.0);
+  float core = 1.0 - smoothstep(0.0, 0.55, length(aStar));
+  v_color = mix(u_starBody, u_starCore, core * 0.72);
+  v_life = starP * (0.82 + 0.18 * sin(u_time * (1.3 + fract(aPhase * 7.0)) + aPhase * 20.0));
+}`;
+
+  const STARPART_FS = `#version 300 es
+precision highp float;
+in vec3 v_color; in float v_life;
+out vec4 fragColor;
+void main(){
+  if (v_life <= 0.001) discard;
+  vec2 p = gl_PointCoord * 2.0 - 1.0;
+  float rr = dot(p, p);
+  if (rr > 1.0) discard;
+  float glow = 0.95 * exp(-rr * 9.0) + 0.06 * exp(-rr * 2.6);
+  fragColor = vec4(v_color * glow * v_life, 1.0);
+}`;
+
+  /* 树顶星爆发火花：与源项目 SparkBurst 同一套参数（90 颗、重力 -0.75、drag 2.1） */
+  const BURST_VS = `#version 300 es
+precision highp float;
+uniform mat4 projectionMatrix, modelViewMatrix;
+uniform float u_pixelScale;
+in vec3 position; in vec3 aColor; in float aSize; in float aLife;
+out vec3 v_color; out float v_life;
+void main(){
+  v_color = aColor; v_life = aLife;
+  if (aLife <= 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; return; }
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = clip;
+  float sz = aSize * u_pixelScale / max(clip.w, 0.1);
+  gl_PointSize = clamp(sz * (0.4 + 0.8 * sin(aLife * 3.14159)), 0.0, 42.0);
+}`;
+
+  const BURST_FS = `#version 300 es
+precision highp float;
+in vec3 v_color; in float v_life;
+out vec4 fragColor;
+void main(){
+  if (v_life <= 0.001) discard;
+  vec2 p = gl_PointCoord * 2.0 - 1.0;
+  float rr = dot(p, p);
+  if (rr > 1.0) discard;
+  float rays = exp(-abs(p.x) * 20.0) * exp(-abs(p.y) * 2.5)
+             + exp(-abs(p.y) * 20.0) * exp(-abs(p.x) * 2.5);
+  float glow = 1.05 * exp(-rr * 18.0) + 0.24 * rays;
+  fragColor = vec4(v_color * glow * pow(v_life, 0.75), 1.0);
+}`;
+
+
   /* ===== 主题：粉金星河（参考项目的默认主题 pinkGold，数值原样照搬） ===== */
   const THEME = {
     id: 'pinkGold', name: '粉金星河',
@@ -829,7 +914,8 @@ void main(){
     skyBase: [0.006, 0.004, 0.006],
     skyGlow: [0.015, 0.007, 0.005],
     floorHaze: [0.030, 0.015, 0.008],
-    ribbonColor: [2.75, 2.18, 2.52]
+    ribbonColor: [2.75, 2.18, 2.52],
+    sparkColors: [[3.8, 2.8, 1.4], [3.6, 2.1, 2.9], [4.2, 3.9, 3.5]]   // 树顶星爆发火花（themes.js:29-33）
   };
 
   /* ===== 画质档（照搬参考项目 QUALITY_PRESETS，数值按我们的页面重新标定） ===== */
@@ -1180,6 +1266,51 @@ void main(){
     };
   }
 
+  /* ---------- [v2.7] 树顶星点云：62% 沿五角星轮廓、38% 内部（核心更密更大） ---------- */
+  function buildStarParticles(count) {
+    const rng = new RNG(20261207);
+    const inStar = (x, y) => {
+      let inside = false;
+      for (let i = 0, j = STAR_SHAPE.length - 1; i < STAR_SHAPE.length; j = i++) {
+        const a = STAR_SHAPE[i], b = STAR_SHAPE[j];
+        if ((a[1] > y) !== (b[1] > y) &&
+            x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+      }
+      return inside;
+    };
+    const segs = STAR_SHAPE.map((a, i) => {
+      const b = STAR_SHAPE[(i + 1) % STAR_SHAPE.length];
+      return [a, b, Math.hypot(b[0] - a[0], b[1] - a[1])];
+    });
+    const total = segs.reduce((s, e) => s + e[2], 0);
+    const star = new Float32Array(count * 2), phase = new Float32Array(count), size = new Float32Array(count);
+    const outlineN = Math.round(count * 0.62);
+    for (let i = 0; i < count; i++) {
+      let x = 0, y = 0, s;
+      if (i < outlineN) {
+        let r = rng.rand() * total, k = 0;
+        while (k < segs.length - 1 && r > segs[k][2]) { r -= segs[k][2]; k++; }
+        const [a, b, L] = segs[k], f = L ? r / L : 0;
+        x = a[0] + (b[0] - a[0]) * f; y = a[1] + (b[1] - a[1]) * f;
+        const nx = (b[1] - a[1]) / (L || 1), ny = -(b[0] - a[0]) / (L || 1);
+        const j = rng.normal(0, 0.016);
+        x += nx * j; y += ny * j;
+        s = rng.between(0.055, 0.105);
+      } else {
+        for (let tries = 0; tries < 24; tries++) {
+          const a = rng.rand() * TAU, rr = Math.pow(rng.rand(), 0.55);
+          const px = Math.cos(a) * rr, py = Math.sin(a) * rr * 1.05 - 0.06;
+          if (inStar(px, py)) { x = px; y = py; break; }
+        }
+        s = (x * x + y * y < 0.10) ? rng.between(0.09, 0.16) : rng.between(0.045, 0.09);
+      }
+      star[i * 2] = x; star[i * 2 + 1] = y;
+      phase[i] = rng.rand();
+      size[i] = s;
+    }
+    return { star, phase, size, count };
+  }
+
   /* ---------- 六瓣大冰晶雪花（19 片，参考项目同款种子） ---------- */
   function buildBigSnow() {
     const rng = new RNG(992026);
@@ -1284,17 +1415,19 @@ void main(){
       this.canvas = canvas;
       this.quality = opts.quality || 'medium';
       this.mobile = !!opts.mobile;
-      /* 初始 pose 用的是 v1.8 定标那一组（yaw=-π*0.85 / pitch=0.20 / distance=24|23），
-         **不是**源项目 resetView() 的 yaw=-π/2 / pitch=0.36 / dist=22|23——
-         换 pose 等于把 §6.2 的亮度与取景定标作废（DESIGN.md §4.3 红线 1）。 */
-      this.distance = opts.distance || (this.mobile ? 24.0 : 23.0);
+      /* [v2.7] 默认视角对齐参考项目（Experience.js:134-140）：开场从
+         yaw=-π*0.85 / pitch=0.20 / distance=基准×1.22 一路滑到 yaw=-π/2 / pitch=0.36 / distance=基准；
+         宽屏再由 viewDistance() 按源项目 :747-751 再拉近 12%（树散成星云时还原）。
+         竖屏手机的基准是 22、其余 23（源项目 :180-182），见 _defaultDistance()。 */
+      const baseDist = opts.distance || 23.0;
+      this.distance = baseDist * 1.22;
       this.targetY = opts.targetY != null ? opts.targetY : (this.mobile ? 5.15 : 4.25);
       this.pitch = 0.20;
       this.yaw = -Math.PI * 0.85;
       /* 轨道的"意图"存 target*，实际值每帧按 camDamp 追上去（源项目 :989-992） */
-      this.targetYaw = this.yaw;
-      this.targetPitch = this.pitch;
-      this.targetDistance = this.distance;
+      this.targetYaw = -Math.PI / 2;
+      this.targetPitch = 0.36;
+      this.targetDistance = baseDist;
       this.dragging = 0;                    // 活跃指针数；>0 时暂停自转（:984）
       if (opts.orbit && opts.orbit.distance) {
         ORBIT.distMin = opts.orbit.distance.min; ORBIT.distMax = opts.orbit.distance.max;
@@ -1337,6 +1470,9 @@ void main(){
       this.photoAspect = 0.75;            // 竖版照片；cover 裁切后框形不变
       this.treeVisible = true;
       this.floorVisible = true;
+      this.starBurstDone = false;      // [v2.7] 星出现瞬间的火花/脉冲，只放一次
+      this.starShakeStart = null;      // [v2.7] 星完全展示的时刻（振动从这里开始衰减）
+      this._prevIntro = null;
       this.elapsed = 0;
       this.fps = 60;
       this._fpsAcc = 0; this._fpsFrames = 0; this._fpsT = 0;
@@ -1401,6 +1537,78 @@ void main(){
     }
     _buf(data) { const gl = this.gl, b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
 
+    /* ---------- [v2.7] 树顶星爆发火花池（源项目 SparkBurst 同参数：池 600/每次 90 颗） ---------- */
+    _initBurst() {
+      const gl = this.gl, N = this.burstMax = 240;
+      this.bPos = new Float32Array(N * 3);
+      this.bVel = new Float32Array(N * 3);
+      this.bCol = new Float32Array(N * 3);
+      this.bSize = new Float32Array(N);
+      this.bAge = new Float32Array(N);
+      this.bMaxAge = new Float32Array(N);
+      this.bLife = new Float32Array(N);
+      this._burstCursor = 0;
+      this.burstAlive = false;
+      this._burstDirty = false;
+      this.burstBuf = { position: gl.createBuffer(), aColor: gl.createBuffer(), aSize: gl.createBuffer(), aLife: gl.createBuffer() };
+      const dyn = (buf, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); };
+      dyn(this.burstBuf.position, this.bPos);
+      dyn(this.burstBuf.aColor, this.bCol);
+      dyn(this.burstBuf.aSize, this.bSize);
+      dyn(this.burstBuf.aLife, this.bLife);
+    }
+    /* 星出现的同一刻：90 颗火花 + 从树冠滚下去的脉冲波（源项目 Experience.js:969-973） */
+    crownBurst() {
+      if (!this.gl) return;
+      const n = 90, O = [0, 9.93, 0];
+      for (let i = 0; i < n; i++) {
+        const idx = this._burstCursor; this._burstCursor = (this._burstCursor + 1) % this.burstMax;
+        const i3 = idx * 3;
+        this.bPos[i3] = O[0] + (Math.random() - 0.5) * 0.25;
+        this.bPos[i3 + 1] = O[1] + (Math.random() - 0.5) * 0.25;
+        this.bPos[i3 + 2] = O[2] + (Math.random() - 0.5) * 0.25;
+        const theta = Math.random() * TAU, phi = Math.acos(2 * Math.random() - 1);
+        const speed = 1.6 + Math.random() * 4.2;
+        this.bVel[i3] = Math.sin(phi) * Math.cos(theta) * speed;
+        this.bVel[i3 + 1] = Math.cos(phi) * speed * 0.85 + 0.85;
+        this.bVel[i3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
+        const c = THEME.sparkColors[i % THEME.sparkColors.length];
+        this.bCol[i3] = c[0]; this.bCol[i3 + 1] = c[1]; this.bCol[i3 + 2] = c[2];
+        this.bSize[idx] = 0.20 + Math.random() * 0.34;
+        this.bAge[idx] = 0; this.bMaxAge[idx] = 0.75 + Math.random() * 0.85; this.bLife[idx] = 1.0;
+      }
+      this.burstAlive = true; this._burstDirty = true;
+      this.pulseOrigin = O.slice();
+      this.pulseAge = 0; this.pulseStrength = 1;
+    }
+    _updateBurst(dt) {
+      if (!this.burstAlive) return;
+      let alive = 0;
+      for (let i = 0; i < this.burstMax; i++) {
+        if (this.bLife[i] <= 0) continue;
+        const age = (this.bAge[i] += dt), prog = age / this.bMaxAge[i];
+        if (prog >= 1) { this.bLife[i] = 0; continue; }
+        this.bLife[i] = 1 - prog; alive++;
+        const i3 = i * 3, drag = Math.exp(-dt * 2.1);
+        this.bVel[i3] *= drag;
+        this.bVel[i3 + 1] = this.bVel[i3 + 1] * drag - 0.75 * dt;
+        this.bVel[i3 + 2] *= drag;
+        this.bPos[i3] += this.bVel[i3] * dt;
+        this.bPos[i3 + 1] += this.bVel[i3 + 1] * dt;
+        this.bPos[i3 + 2] += this.bVel[i3 + 2] * dt;
+      }
+      if (!alive) this.burstAlive = false;   // 收尾那一帧把全 0 再传一次，缓冲区不留残影
+      this._burstDirty = true;
+    }
+    _uploadBurst() {
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.burstBuf.position); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bPos);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.burstBuf.aColor); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bCol);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.burstBuf.aSize); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bSize);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.burstBuf.aLife); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bLife);
+      this._burstDirty = false;
+    }
+
     /* ---------- 初始化 GL 资源 ---------- */
     _initGL() {
       const canvas = this.canvas;
@@ -1419,6 +1627,8 @@ void main(){
       /* 主粒子 */
       this.pTree = this._program('tree', G.TREE_VS, G.TREE_FS);
       this.pStar = this._program('star', G.STAR_VS, G.STAR_FS);
+      this.pStarP = this._program('starp', STARPART_VS, STARPART_FS);
+      this.pBurst = this._program('burst', BURST_VS, BURST_FS);
       this.pSnow = this._program('snow', G.SNOW_VS, G.SNOW_FS);
       this.pRib = this._program('rib', G.RIB_VS, G.RIB_FS);
       this.pExtract = this._program('extract', QUAD_VS, G.POST_FS_EXTRACT);
@@ -1433,6 +1643,14 @@ void main(){
 
       /* 树顶五角星：单个顶点（与参考项目一致） */
       this.starBuf = this._buf(new Float32Array([0, 9.93, 0]));
+
+      /* [v2.7] 树顶星点云 + 爆发火花池 */
+      const starPts = buildStarParticles(420);
+      this.starPBuf = {
+        aStar: this._buf(starPts.star), aPhase: this._buf(starPts.phase), aSize: this._buf(starPts.size)
+      };
+      this.starPN = starPts.count;
+      this._initBurst();
 
       /* 大冰晶 */
       const snow = buildBigSnow();
@@ -1484,11 +1702,29 @@ void main(){
     }
 
     /* ---------- 尺寸：照搬参考项目的 dpr/maxDim 上限思路 ---------- */
+    /* 源项目 :180-182：只有竖屏手机用 22，其余 23 */
+    _defaultDistance() { return (this.mobile && this.cssH > this.cssW * 1.1) ? 22.0 : 23.0; }
+
+    /* 源项目 :747-751：宽桌面（>820px 且 aspect>1.1）把机位拉近最多 12%，树散成星云时逐步还原。
+       取点、照片放大、分栏 dolly 的镜头基向量都读 viewDistance()，保证和渲染机位同源。 */
+    viewDistance() {
+      if (this.mobile || (this.cssW || 0) <= 820) return this.distance;
+      const aspect = (this.cssW || 1) / (this.cssH || 1);
+      const wide = clamp((aspect - 1.1) / 0.45, 0, 1);
+      return this.distance / (1 + 0.12 * wide * (1 - clamp(this.scatter || 0, 0, 1)));
+    }
+
     resize() {
       if (!this.gl) return;
       const preset = QUALITY[this.quality];
       const cssW = Math.max(1, this.canvas.clientWidth || this.canvas.parentNode.clientWidth || 1);
       const cssH = Math.max(1, this.canvas.clientHeight || this.canvas.parentNode.clientHeight || 1);
+      /* 源项目 :785-789：竖屏↔横屏切换时把机位回到该形态的默认距离 */
+      const portraitPhone = this.mobile && cssH > cssW * 1.1;
+      if (portraitPhone !== this._portraitPhone) {
+        this._portraitPhone = portraitPhone;
+        this.targetDistance = this._defaultDistance();
+      }
       const dprCap = this.mobile ? Math.min(1.2, preset.maxDpr) : preset.maxDpr;
       let dpr = Math.min(global.devicePixelRatio || 1, dprCap);
       const maxDim = this.mobile ? Math.min(960, preset.maxDim) : preset.maxDim;
@@ -1562,7 +1798,8 @@ void main(){
       const camYaw = this.yaw + this.introYaw;           // [开场] 与 frame() 同一口径
       const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
       const dv = this.dollyVec();
-      const eye = [this.distance * cp * cy + dv[0], this.targetY + this.distance * sp + dv[1], this.distance * cp * sy + dv[2]];
+      const vd = this.viewDistance();
+      const eye = [vd * cp * cy + dv[0], this.targetY + vd * sp + dv[1], vd * cp * sy + dv[2]];
       const tx = 0 + dv[0], ty = this.targetY + dv[1], tz = 0 + dv[2];
       let f = [tx - eye[0], ty - eye[1], tz - eye[2]];
       const fl = Math.hypot(f[0], f[1], f[2]) || 1;
@@ -1588,7 +1825,7 @@ void main(){
       let dz = b.f[2] + b.r[2] * ndcX * tanH * aspect + b.u[2] * ndcY * tanH;
       const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
       // 步进找第一个"进入轮廓"的点，再二分收敛；步长 0.15 世界单位 ≈ 屏幕几个像素
-      const STEP = 0.15, FAR = this.distance + BASE_R * 3;
+      const STEP = 0.15, FAR = this.viewDistance() + BASE_R * 3;
       let prev = null;
       for (let x = 0.4; x < FAR; x += STEP) {
         const px = b.eye[0] + dx * x, py = b.eye[1] + dy * x, pz = b.eye[2] + dz * x;
@@ -1841,7 +2078,7 @@ void main(){
     /* 放大的目标尺寸：落在相机正前方 dd 处，按"水平 84% 屏宽 / 垂直 60% 屏高"的盒子收，
        于是横图吃满宽、竖图吃满高，跟张数与 sizeK 完全无关。 */
     _focusSize(ar) {
-      const dd = Math.max(4.2, this.distance - 9.5);
+      const dd = Math.max(4.2, this.viewDistance() - 9.5);
       const tanH = Math.tan((FOV * Math.PI / 180) / 2);
       const aspect = (this.renderW || 9) / (this.renderH || 16);
       const boxW = 2 * tanH * aspect * dd * this.focusBox[0], boxH = 2 * tanH * dd * this.focusBox[1];   // 与 #sky 高清层同一个盒子
@@ -1895,7 +2132,7 @@ void main(){
       return Math.tan((FOV * Math.PI) / 180 / 2) * Math.max(0.5, depth);
     }
     eyeDist(pt) {
-      const b = this.basis; if (!b) return this.distance;
+      const b = this.basis; if (!b) return this.viewDistance();
       return Math.hypot(pt[0] - b.eye[0], pt[1] - b.eye[1], pt[2] - b.eye[2]);
     }
     setTextPan(f) { this.textPan = clamp(typeof f === 'number' ? f : 0, -1, 1); }
@@ -1907,7 +2144,7 @@ void main(){
     setTextScale(f) { this.textScale = clamp(typeof f === 'number' ? f : 1, 0.3, 2); }   // 手机分栏时缩小整块字
     dollyVec() {
       if (!this.dolly) return [0, 0, 0];
-      const dx = this.dolly * this.worldHalfW(this.distance);
+      const dx = this.dolly * this.worldHalfW(this.viewDistance());
       const camYaw = this.yaw + this.introYaw;           // [开场] 相机右轴跟着开场偏航走
       return [Math.sin(camYaw) * dx, 0, -Math.cos(camYaw) * dx];   // 世界系里的相机右轴
     }
@@ -1939,7 +2176,7 @@ void main(){
         if (this.focus !== p.i) {
           /* 门限要按"当前机位"归一化，否则拉近（distance 12）时所有卡片都变大、整片照片墙会集体淡没。
              以 23（默认机位）为基准：相机近了，屏幕占比自然也变大，但不该因此被压暗。 */
-          const norm = (this.cssH || 1) * clamp(this.distance / 23, 0.45, 2.4);
+          const norm = (this.cssH || 1) * clamp(this.viewDistance() / 23, 0.45, 2.4);
           const big = clamp((p.pxH / norm - 0.17) / 0.20, 0, 1);                // 卡片加大了，门限跟着抬
           p.shade *= 1 - 0.85 * big;                                            // 只压"糊到脸上的墙"，不压正常近景
         }
@@ -2062,12 +2299,25 @@ void main(){
       [this.distance, this.targetDistance] = chase(this.distance, this.targetDistance, ORBIT.lagDist, ORBIT.rateDist);
       if (this.pulseStrength) { this.pulseAge += dt; if (this.pulseAge > 3.2) this.pulseStrength = 0; }
 
+      /* [v2.7] 树顶星展示：intro 0.74 时 90 颗火花 + 从树冠滚下去的脉冲（源项目 :969-973）；
+         0.92 星完全展示后开始振动（先强后弱）。intro 退回 0 时复位，重播开场能再来一遍。 */
+      const prevIntro = this._prevIntro == null ? this.intro : this._prevIntro;
+      if (this.intro < 0.5) { this.starBurstDone = false; this.starShakeStart = null; }
+      if (!this.starBurstDone && prevIntro < 0.74 && this.intro >= 0.74) {
+        this.starBurstDone = true;
+        this.crownBurst();
+      }
+      if (this.starShakeStart == null && this.intro >= 0.92) this.starShakeStart = t;
+      this._prevIntro = this.intro;
+      if (this.burstAlive) this._updateBurst(dt);
+
       /* 相机 */
       const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
       const camYaw = this.yaw + this.introYaw;           // [开场] 相机绕树转，树本体与 pose 都不动
       const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
       const dv = this.dollyVec();                     // [v2.4] 分栏：整个机位左右横移
-      const ex = this.distance * cp * cy + dv[0], ey = this.targetY + this.distance * sp + dv[1], ez = this.distance * cp * sy + dv[2];
+      const vd = this.viewDistance();
+      const ex = vd * cp * cy + dv[0], ey = this.targetY + vd * sp + dv[1], ez = vd * cp * sy + dv[2];
       const aspect = this.renderW / this.renderH;
       perspective(this.proj, (FOV * Math.PI) / 180, aspect, 0.1, 180);
       lookAt(this.view, ex, ey, ez, 0 + dv[0], this.targetY + dv[1], 0 + dv[2]);
@@ -2080,7 +2330,7 @@ void main(){
       for (const q of this.photos) {
         let tx0 = q.base[0], ty0 = q.base[1], tz0 = q.base[2];
         if (this.focus === q.i) {                       // 放大：拉到相机正前方 dd 处
-          const dd = Math.max(4.2, this.distance - 9.5), b = this.basis;
+          const dd = Math.max(4.2, this.viewDistance() - 9.5), b = this.basis;
           /* 横屏时照片收到右半屏：偏移按"该深度上的半屏宽"算，拉近拉远画面位置都不漂 */
           const px = this.photoPan * this.worldHalfW(dd);
           const py = this.photoPanY * this.worldHalfH(dd);   // [v2.6] 同一个道理，往上是 u 轴
@@ -2170,6 +2420,37 @@ void main(){
       this._bindAttrib(S, [['position', this.starBuf, 3]]);
       this._tick('star');
     if (this.treeVisible) gl.drawArrays(gl.POINTS, 0, 1);
+
+      /* 3b. 星体点云（v2.7：星"用粒子来做"，与 SDF 星同机位、同显隐；u_scatter 固定 0 与 SDF 星一致） */
+      if (this.treeVisible) {
+        const SP = this.pStarP, bb = this.basis || this.cameraBasis();
+        gl.useProgram(SP.p);
+        SP.m4('projectionMatrix', this.proj);
+        SP.m4('modelViewMatrix', this.view);
+        SP.u('u_time', t); SP.u('u_pixelScale', this.pixelScale);
+        SP.u('u_intro', this.intro); SP.u('u_scatter', 0);
+        SP.u('u_shakeAge', this.starShakeStart == null ? -1 : (t - this.starShakeStart));
+        SP.v3('u_crown', [0, 9.93, 0]);
+        SP.v3('u_camR', bb.r); SP.v3('u_camU', bb.u);
+        SP.v3('u_starBody', THEME.starBody); SP.v3('u_starCore', THEME.starCore);
+        this._bindAttrib(SP, [['aStar', this.starPBuf.aStar, 2], ['aPhase', this.starPBuf.aPhase, 1], ['aSize', this.starPBuf.aSize, 1]]);
+        gl.drawArrays(gl.POINTS, 0, this.starPN);
+        this._tick('starp');
+      }
+
+      /* 3c. 树顶星爆发火花（v2.7） */
+      if (this.burstAlive || this._burstDirty) {
+        this._uploadBurst();
+        const BP = this.pBurst;
+        gl.useProgram(BP.p);
+        BP.m4('projectionMatrix', this.proj);
+        BP.m4('modelViewMatrix', this.view);
+        BP.u('u_pixelScale', this.pixelScale);
+        this._bindAttrib(BP, [['position', this.burstBuf.position, 3], ['aColor', this.burstBuf.aColor, 3],
+          ['aSize', this.burstBuf.aSize, 1], ['aLife', this.burstBuf.aLife, 1]]);
+        gl.drawArrays(gl.POINTS, 0, this.burstMax);
+        this._tick('burst');
+      }
 
       /* 4. 六瓣大冰晶 */
       const W = this.pSnow;
@@ -2355,6 +2636,19 @@ this._tick('blurV');
       /* 取证用：target 是"意图"，pose 是"画面"。两者差多少 = 阻尼欠了多少账，
          v2.1.1 封顶之后这个差就是被封顶的那个上限，出问题时一眼看得出是谁在吞操作。 */
       get orbitTarget() { return { yaw: t.targetYaw, pitch: t.targetPitch, distance: t.targetDistance }; },
+      /* [v2.7] 树顶星取证：intro 走到哪、爆发放没放、振动衰减到多少（shakeAge 单位秒，sx/sy 是树冠星心的 CSS 像素坐标） */
+      get star() {
+        const b = t.cameraBasis();
+        const rel = [-b.eye[0], 9.93 - b.eye[1], -b.eye[2]];
+        const z = Math.max(rel[0] * b.f[0] + rel[1] * b.f[1] + rel[2] * b.f[2], 0.1);
+        const x = rel[0] * b.r[0] + rel[1] * b.r[1] + rel[2] * b.r[2];
+        const y = rel[0] * b.u[0] + rel[1] * b.u[1] + rel[2] * b.u[2];
+        const age = t.starShakeStart == null ? -1 : t.elapsed - t.starShakeStart;
+        return { intro: t.intro, starPN: t.starPN, burstDone: t.starBurstDone, burstAlive: t.burstAlive,
+                 shakeAge: +age.toFixed(3), shakeAmp: +(age < 0 ? 0 : 0.10 * Math.exp(-age * 2.2) + 0.006).toFixed(4),
+                 sx: +((t.renderW / 2 + (x / z) * t.pixelScale) * (t.cssW / t.renderW)).toFixed(1),
+                 sy: +((t.renderH / 2 - (y / z) * t.pixelScale) * (t.cssH / t.renderH)).toFixed(1) };
+      },
       get spin() { return t.autoSpin; },
       get dragging() { return t.dragging; },
       resize: () => t.resize(),
