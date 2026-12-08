@@ -32,4 +32,4 @@
 照片编号与原文件的对账表**不在**发布包里（`assets/photos/MANIFEST.json` 含原始文件名，
 只在本地工作目录里）。
 
-生成于 2026-12-08，由 `tools/make_publish.py` 打包。
+生成于 2026-12-09，由 `tools/make_publish.py` 打包。
