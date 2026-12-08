@@ -84,30 +84,28 @@ body{
   #corner{left:max(calc(var(--sa-l) + 10px), 5vw);top:max(calc(var(--sa-t) + 6px), 10vh)}
 }
 
-/* 右上音符开关（§9） */
-#music{
+/* [v2.12] 右上角两个开关并成**一个**玻璃胶囊（横屏 | 音符），不再是两颗分开的玻璃珠。
+   不触屏（桌面）时横屏段和分隔线不显示，胶囊缩回 44px 圆钮，和 v2.10 的桌面外观一致。 */
+#dock{
   position:fixed;z-index:7;right:calc(var(--sa-r) + 6px);top:calc(var(--sa-t) + 6px);
-  width:44px;height:44px;display:grid;place-items:center;color:var(--ink);opacity:.75;
-  border-radius:50%;cursor:pointer
+  height:44px;display:flex;align-items:stretch;border-radius:22px;
+  color:var(--ink);cursor:pointer
 }
-#music .icon{width:19px;height:19px;animation:spin 6s linear infinite;animation-play-state:paused}
-#music.playing .icon{animation-play-state:running}
-#music.playing{opacity:1}
-@keyframes spin{to{transform:rotate(360deg)}}
-/* 降级：减弱动画（§12.4） */
-@media (prefers-reduced-motion:reduce){
-  #music .icon{animation:none}
-}
-/* [v2.8] 横屏按钮（手机端专属）：点一下进全屏 + 锁横屏；锁不住的机型走 CSS 旋转兜底。
-   和音符按钮同一排，它在音符左边（right 多加 58px = 44 圆钮 + 14 间距）。 */
+/* [v2.8] 横屏按钮（手机端专属）：点一下进全屏 + 锁横屏；锁不住的机型走 CSS 旋转兜底。 */
 #rotate{
-  position:fixed;z-index:7;right:calc(var(--sa-r) + 58px);top:calc(var(--sa-t) + 6px);
-  height:44px;padding:0 16px;display:none;place-items:center;
-  color:var(--ink);font-size:13px;letter-spacing:.10em;opacity:.8;
-  border-radius:22px;cursor:pointer
+  display:none;align-items:center;padding:0 16px;
+  font-size:13px;letter-spacing:.10em;opacity:.8
 }
-html.touch #rotate{display:grid}
+html.touch #rotate{display:flex}
 #rotate:active{opacity:1}
+#dock .dsep{
+  display:none;width:1px;margin:11px 0;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(255,255,255,.30) 24%,rgba(255,255,255,.30) 76%,transparent)
+}
+html.touch #dock .dsep{display:block}
+#music{width:44px;display:grid;place-items:center;opacity:.75}
+#music.playing{opacity:1}
+#music .icon{width:19px;height:19px}
 /* [v2.10] 液态玻璃按钮（原生移植 React Bits GlassSurface 的 svg 路径）：
    backdrop-filter 挂 SVG 位移滤镜，边缘把背后的星云/雪花折进来、中心保持平静；
    sheen/rim 两层补斜向高光和亮边。位移图由下方 glassButtons() 按实际尺寸现生成。
@@ -224,9 +222,9 @@ html.rotl #corner{
 <canvas id="sky" aria-hidden="true"></canvas>
 <div id="corner" class="flower tshadow">Merry Christmas</div>
 
-<div id="music" class="glass" data-gf="gf-music" role="button" aria-label="背景音乐开关">
+<div id="dock" class="glass" data-gf="gf-dock">
   <svg class="gfx" aria-hidden="true"><defs>
-    <filter id="gf-music" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
+    <filter id="gf-dock" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
       <feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/>
       <feDisplacementMap in="SourceGraphic" in2="map" scale="-180" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
       <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="red"/>
@@ -240,27 +238,13 @@ html.rotl #corner{
     </filter>
   </defs></svg>
   <span class="gsheen"></span><span class="grim"></span>
-  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-    <path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>
-  </svg>
-</div>
-<div id="rotate" class="glass" data-gf="gf-rotate" role="button" aria-label="横屏全屏">
-  <svg class="gfx" aria-hidden="true"><defs>
-    <filter id="gf-rotate" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
-      <feImage x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="-180" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
-      <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="red"/>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="-170" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
-      <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="green"/>
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="-160" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
-      <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="blue"/>
-      <feBlend in="red" in2="green" mode="screen" result="rg"/>
-      <feBlend in="rg" in2="blue" mode="screen" result="tinted"/>
-      <feGaussianBlur in="tinted" stdDeviation="0.5"/>
-    </filter>
-  </defs></svg>
-  <span class="gsheen"></span><span class="grim"></span>
-  <span class="rlabel">横屏</span>
+  <div id="rotate" role="button" aria-label="横屏全屏"><span class="rlabel">横屏</span></div>
+  <i class="dsep" aria-hidden="true"></i>
+  <div id="music" role="button" aria-label="背景音乐开关">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>
+    </svg>
+  </div>
 </div>
 
 <!-- [v2.9] 文字态照片墙（右 3/5，仅桌面）：原生移植 React Bits DriftWall -->
@@ -1514,7 +1498,7 @@ function onTap(cx, cy){
    另外 chain 开场期间**不再拦拖拽**：v2.0 的主交互就是拖树，没道理被开场动画挡住。 */
 let pointerWorks = false;
 const IN = { pointer:0, touch:0, mouse:0 };      // __dbg.in：哪条路真的收到过事件
-const isUI = (t)=> !!(t && t.closest && t.closest('#music, #rotate, #wall'));
+const isUI = (t)=> !!(t && t.closest && t.closest('#dock, #wall'));
 
 /* [v2.8] CSS 旋转兜底时把视口坐标换回页面逻辑坐标（body 顺时针 90°，见上方 rotl CSS）：
    逻辑 x 轴 = 物理 y 轴向下，逻辑 y 轴 = 物理 x 轴向左 → (x,y) → (y, VW−x)。 */
