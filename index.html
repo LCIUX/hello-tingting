@@ -993,6 +993,7 @@ function loop(now){
   if (!GL) drawPhotos2D(t, dt);                    // [v2.1] 2D 降级：照片排在粒子前面
   drawPool(t, dt);
   if (ONLY !== 'word' && !GL) drawSnow(t, dt);
+  drawWord2D();                              // [v2.18] 字凝成后叠矢量字（比粒子锐利），放大的照片仍压它上面
   drawFocusOverlay();                        // v2.3：放大那张走 #sky 高清层，压在所有粒子之上
   /* 调试快照（CHECKLIST 1.8 / DESIGN §18 第 9 行让你抄的就是这一串）。
      注意：**targets 为空时也必须输出 state**——"名字卡死"的现场恰恰是 targets=0，
@@ -1179,7 +1180,7 @@ function morphTick(dt){
     /* [v2.16] 信在 prepareText 里就按"目标版面"一次排好（桌面/横屏 0.30W、竖屏 0.86W），
        进出第三页只横移机位、不再缩放：缩放会改点密度观感（v2.15 刚把"放大变糊"修掉，
        这里再乘系数等于把糊请回来）。旧的 wallFx/300px 封顶是给两行短字用的，信不需要。 */
-    GL.setDolly(SPLIT ? Math.max(sp.dolly * MODE.pan, 0.65 * wallP) : 0.65 * wallP);
+    GL.setDolly(SPLIT ? Math.max(sp.dolly * MODE.pan, 0.62 * wallP) : 0.62 * wallP);   // [v2.18] 0.65→0.62：桌面字左缘别贴出画
     GL.setPhotoPan((Q_PPHOTO !== null ? Q_PPHOTO : lb.panX) * MODE.pan);
     /* 分栏的落点是"随着面板滑过去"的，所以乘 MODE.pan；桌面那 0.12 是常驻偏移，
        乘上 pan（=0）就等于没乘，换层那一帧照样跳 46px——别把两边共用一条缓动。 */
@@ -1204,44 +1205,95 @@ function morphTick(dt){
   }
 }
 function smooth(x){ return x*x*(3-2*x); }
-/* [v2.16] 信有九行（含空行占位），不能再吃 worldWidth 7.2 那份"两行字"的定标：
-   那份定标下整信只有 ~214px 宽、一行 16px，读不了。改成按"可用版面"反算排版：
-   先试几种每行字数上限（长句折行、空行保留），取算出来字号最大的一档——字号同时
-   受版宽与版高约束（折完 11 行信在 393 高的横屏上，高度才是短板）。
-   桌面第三页的字带只有 ~0.30W（墙从 30% 起渐隐），所以桌面版宽按 0.30W 给，
-   第二页居中时这块字本来就比满屏窄，看起来就是一封竖着的信。
+/* [v2.16] 信有九行（含空行占位），不能再吃 worldWidth 7.2 那份"两行字"的定标。
+   [v2.18] 不再自动折行：一句话一行从左往右读（用户明确不要中途换行），字号同时受
+   版宽与版高约束——最宽一行 19 字，桌面按 0.34W 排（0.38W 排在 1280 屏上字心被机位
+   挪到 18% 后左缘会出画，"愿"字第一笔被裁掉），横屏手机 0.36W、竖屏 0.86W。
+   空行保留诗节间隔。
    实测 pxPerWorld ≈ H/22.2（dolly=0）；worldWidth 定的是 canvas 宽（最宽行+左右各半字），
    所以要 ch*(C+1)/pxPerWorld，写成 ch*C 会把字放大 (C+1)/C 倍。 */
-const LETTER_CAPS = [24, 16, 12, 10, 8];
 function letterFit(){
-  const availW = SPLIT ? (LAND ? 0.30 * W : 0.86 * W) : Math.min(0.30 * W, 420);
+  const availW = SPLIT ? (LAND ? 0.36 * W : 0.86 * W) : Math.min(0.34 * W, 720);
   const availH = SPLIT ? (LAND ? 0.74 * H : 0.62 * H) : 0.72 * H;
-  let best = null;
-  for (const cap of LETTER_CAPS){
-    const ls = [];
-    for (const ln of MX){
-      if (!ln.trim()){ ls.push(ln); continue; }              // 空行是诗节间隔，不折
-      for (let i = 0; i < ln.length; i += cap) ls.push(ln.slice(i, i + cap));
-    }
-    let C = 1; for (const l of ls) if (l.length > C) C = l.length;
-    const ch = Math.min(availW / C, availH / (1.5 * ls.length));
-    if (!best || ch > best.ch) best = { ch:ch, ls:ls, C:C };
-  }
-  best.worldWidth = best.ch * (best.C + 1) * 22.2 / H;
-  best.budget = SPLIT ? 12000 : 24000;
-  return best;
+  const ls = MX.slice();
+  let C = 1; for (const l of ls) if (l.length > C) C = l.length;
+  const ch = Math.min(availW / C, availH / (1.5 * ls.length));
+  /* [v2.18] budget 现在是"目标点数"（sampleText 的 maxPts），不是粒子预算：字只占
+     ch≈20–26px 高，36000 颗 2px 点叠上去是 ~30 倍 overdraw，笔画糊成白条；4000 又稀成
+     灰点。桌面 6800 落进网格抽稀 k=3 档（≈7200 点）：点距≈1px、点径 2.6px，
+     笔画连成实心白线，边界仍是硬圆盘。手机 3200 同样落 k=3（step=3 → ≈3200 点）。 */
+  return { ch:ch, ls:ls, C:C, worldWidth: ch * (C + 1) * 22.2 / H, budget: SPLIT ? 3200 : 6800 };
 }
 function applyText(){
   if (GL){ try {
       const f = letterFit();
       GL.setText(f.ls, { charPx:MOPT.charPx||150, step:Math.min(MOPT.step||3, SPLIT ? 3 : 2),
                        worldWidth:f.worldWidth, font:MOPT.font||'"XMasTitle", serif', budget:f.budget,
-                       /* maxPts 必须等于 budget：采样数落在 (budget, maxPts] 区间时 sampleText 不洗牌，
-                          setMorphTargets 又按扫描顺序取前 budget 个——实测横屏只剩信的上半截。
-                          卡到 budget 就一定会洗牌，粒子在整封信上均匀落。 */
+                       /* maxPts 必须等于 budget：超出预算时 sampleText 按网格抽稀到 ≤maxPts，
+                          setMorphTargets 只从 pts 里取前 budget 个——两份预算对齐，粒子和点阵
+                          才能一一对应，不会出现"只铺了信的上半截"。 */
                        maxPts:f.budget });
     } catch(err){ if (console.warn) console.warn('[morph] 文字目标准备失败：', err && err.message); } }
   else { word2D = sampleLines(letterFit().ls); }             // 2D 降级用同一份折行结果、自己的拼字机器
+  prepareWord2D();                                          // [v2.18] 字面层跟着重排
+}
+/* [v2.18] 清晰字面层。字在粒子通路里只有 ch≈18–38px 高，点阵无论怎么加密都有颗粒感
+   （36000 点 = 白条，4000 点 = 灰点），"边界清楚"只能靠矢量字：字凝成后由 #sky 2D 层
+   叠一层与粒子同一版式的字——相同的栅格布局（per px 字号、行距 1.5、中线在 per*0.95），
+   逐帧按 screenOfText 的墨迹投影框对齐，粒子只留作背后的微光。
+   WORD2D 缓存墨迹包围盒（画布像素），布局只依赖文本+字体，和屏宽无关，换字体才重建。 */
+const WORD2D = { key:'', W:0, H:0, per:0, inkX0:0, inkY0:0, inkW:1, inkH:1 };
+function prepareWord2D(){
+  const per = MOPT.charPx || 150, font = MOPT.font || '"XMasTitle", serif';
+  const key = MX.join('\u0001') + '|' + per + '|' + font + '|' + (wordFontReady ? 1 : 0);
+  if (WORD2D.key === key) return;
+  try {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    g.font = '400 ' + per + 'px ' + font;
+    const W = Math.max(1, Math.ceil(Math.max.apply(null, MX.map(l => g.measureText(l).width))) + per);
+    const H = Math.ceil(per * 1.5 * MX.length + per * 0.4);
+    c.width = W; c.height = H;
+    const g2 = c.getContext('2d');
+    g2.font = '400 ' + per + 'px ' + font;
+    g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillStyle = '#fff';
+    MX.forEach((l, i) => g2.fillText(l, W / 2, per * 0.95 + i * per * 1.5));
+    const d = g2.getImageData(0, 0, W, H).data;
+    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2)
+      if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return;
+    WORD2D.key = key; WORD2D.W = W; WORD2D.H = H; WORD2D.per = per;
+    WORD2D.inkX0 = x0; WORD2D.inkY0 = y0; WORD2D.inkW = x1 - x0 + 2; WORD2D.inkH = y1 - y0 + 2;
+  } catch(err){ if (console.warn) console.warn('[word2d] 字面准备失败：', err && err.message); }
+}
+function drawWord2D(){
+  if (!GL || MODE.gl < 0.5) return;
+  const tAmt = GL.textAmount || 0;
+  const tw = Math.abs(Math.sin(MODE.phase * Math.PI));      // 粒子平面在拼字途中会扭，扭着时不叠
+  const a = cl((tAmt - 0.96) / 0.04, 0, 1) * cl(1 - tw / 0.12, 0, 1) * cl(MODE.gl, 0, 1);
+  if (GL.setWord2D) GL.setWord2D(a);                        // 同步压暗粒子字：字面层接管后它只当背后微光
+  if (a <= 0.01) return;
+  prepareWord2D();
+  if (!WORD2D.key) return;
+  const box = GL.screenOfText();
+  if (!box) return;
+  const kx = (box.r - box.l) / WORD2D.inkW, ky = (box.b - box.t) / WORD2D.inkH;
+  if (!(kx > 0) || !(ky > 0)) return;
+  const px = WORD2D.per * ky;
+  if (px < 8) return;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.font = '400 ' + px.toFixed(2) + 'px ' + (MOPT.font || '"XMasTitle", serif');
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgb(255,251,243)';
+  ctx.shadowColor = 'rgba(255,238,210,' + (0.5 * a).toFixed(2) + ')';
+  ctx.shadowBlur = Math.max(3, px * 0.28);
+  const sx = box.l - WORD2D.inkX0 * kx, sy = box.t - WORD2D.inkY0 * ky;
+  for (let i = 0; i < MX.length; i++) {
+    const line = MX[i]; if (!line.trim()) continue;
+    ctx.fillText(line, sx + (WORD2D.W / 2) * kx, sy + (WORD2D.per * 0.95 + i * WORD2D.per * 1.5) * ky);
+  }
+  ctx.restore();
 }
 /* 文字目标只算一次（要扫 25 万粒子 + 栅格化字体），首次按下前在空闲里预热 */
 function prepareText(){

@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-09 02:12 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-09 03:29 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -36,6 +36,7 @@
       "uniform vec3 u_textCenter;    // [移植改动 F] 字的中心（世界系）",
       "uniform float u_textTwist;    // [移植改动 F] 成形途中绕字心旋一下",
       "uniform float u_textScale;    // [v2.5] 手机分栏时整块字缩小（重采样太贵，直接乘）",
+      "uniform float u_textWord;     // [v2.18] #sky 矢量字面层淡入量：粒子字随它退成背后微光",
       "uniform float u_countdown;",
       "uniform float u_countdownRestore;",
       "uniform bool u_treeVisible;",
@@ -59,6 +60,7 @@
       "in float aSpeed;",
       "",
       "out vec3 v_color;",
+      "out float v_text;   // [v2.18] 1=已归字（FS 用实心圆盘画字）",
       "out float v_phase;",
       "out float v_speed;",
       "out float v_rippleBoost;",
@@ -311,11 +313,11 @@
       "    gl_PointSize = mix(gl_PointSize, digitSize, digitLight);",
       "    v_rippleBoost *= 1.0 - digitLight;",
       "  }",
-      "  if (textAmount > 0.0) {   // [移植改动 F] 字比星云亮且点径更小，笔画才读得出",
-      "    float tGlint = fract(aPhase * 97.131);",
-      "    vec3 tWarm = vec3(1.0, 0.94, 0.85);",
-      "    col = mix(col, tWarm * (0.62 + 1.25 * tGlint), textAmount * 0.92);",
-      "    float tSize = mix(1.9, 4.6, tGlint) * clamp(u_pixelScale / 850.0, 0.9, 1.45) * u_textScale;",
+      "  v_text = textAmount;",
+      "  if (textAmount > 0.0) {   // [v2.18] 字比星云亮，但点径统一、亮度恒定，笔画边界才利落",
+      "    vec3 tWarm = vec3(1.0, 0.95, 0.88);",
+      "    col = mix(col, tWarm * (0.9 - 0.5 * u_textWord), textAmount * 0.95);",
+      "    float tSize = 2.4 * clamp(u_pixelScale / 850.0, 0.9, 1.45) * u_textScale;",
       "    // [v2.15] 点径必须跟 u_textScale 同比例：位置放大 k 倍而点径不变，覆盖密度按 k^2 掉，",
       "    // 笔画散成点阵（\"第三页字糊\"的根因）；同比例缩放后就是 scale=1 那版的等比放大，观感一致",
       "    gl_PointSize = mix(gl_PointSize, min(tSize, u_maxPoint), textAmount);",
@@ -336,6 +338,7 @@
       "uniform vec3 u_starCore;",
       "",
       "in vec3 v_color;",
+      "in float v_text;   // [v2.18] 同 VS 的 out",
       "in float v_phase;",
       "in float v_speed;",
       "in float v_rippleBoost;",
@@ -399,9 +402,16 @@
       "    gain = 0.75;",
       "  }",
       "",
+      "  if (v_text > 0.001) {   // [v2.18] 笔画专用：平顶圆盘 + 窄 AA，去脉冲闪烁、去种类增益差异",
+      "    float d = sqrt(rr);",
+      "    float disc = 1.0 - smoothstep(0.72, 1.0, d);   // 实心核 0.72R，边缘只留 1/4 圈过渡",
+      "    glow = mix(glow, disc, v_text);",
+      "    pulse = mix(pulse, 1.0, v_text);",
+      "    gain = mix(gain, 1.0, v_text);",
+      "  }",
       "  vec3 emission = v_color * glow;",
       "  if (v_kind == 11) {",
-      "    emission += vec3(1.0, 0.94, 0.95) * 0.50 * exp(-rr * 40.0);",
+      "    emission += vec3(1.0, 0.94, 0.95) * 0.50 * exp(-rr * 40.0) * (1.0 - v_text);   // 字不带白心",
       "  }",
       "  if (v_rippleBoost > 0.01) {",
       "    emission += (u_starCore * 0.12 + v_color * 0.72) * glow * v_rippleBoost;",
@@ -1455,6 +1465,7 @@ void main(){
       /* [v2.4] 横屏分栏：文字与放大照片各自沿"相机右轴"平移，单位是半屏宽的比例
          （-1 = 移到左边缘外，0 = 正中，+1 = 右边缘外）。竖屏一律 0，行为与 v2.3 完全一致。 */
       this.textTwist = 0;
+      this.textWord = 0;                    // [v2.18] #sky 矢量字面层淡入量（粒子字随它压暗）
       this.textPan = 0; this.photoPan = 0; this.photoPanY = 0; this.dolly = 0; this.textScale = 1;   // [v2.4] dolly：整个机位左右横移（分栏用）
       this.focusBox = [0.92, 0.70];   // 放大照片占屏比例 [宽, 高]；横屏分栏时页面会改成 [0.44, 0.84]
       this.textInfo = { lines: 0, points: 0, picked: 0 };
@@ -1887,27 +1898,35 @@ void main(){
       /* 像素 → 世界单位：整块文字横向取 worldWidth，纵向按画布宽高比同倍换算，
          这样字不会被拉扁（画得越宽字越大，跟屏幕尺寸无关）。 */
       const ww = opt.worldWidth || 7.2, wh = ww * (H / W);
-      let _x0 = 1e9, _x1 = -1e9, _y0 = 1e9, _y1 = -1e9;                 // [v2.5] 分栏排版要知字的真实外框（世界单位，未缩）
-      const pts = [];
-      for (let y = 0; y < H; y += step) {
-        for (let x = 0; x < W; x += step) {
-          if (d[(y * W + x) * 4 + 3] < 130) continue;
-          let bx = x, by = y, bv = -1;                 // 取格内最 alpha 的像素中心，笔画更实
-          for (let j = 0; j < step && y + j < H; j++)
-            for (let i2 = 0; i2 < step && x + i2 < W; i2++) {
-              const v = d[((y + j) * W + (x + i2)) * 4 + 3];
-              if (v > bv) { bv = v; bx = x + i2; by = y + j; }
-            }
-          { const _x = (bx / W - 0.5) * ww, _y = (0.5 - by / H) * wh;
-            if (_x < _x0) _x0 = _x; if (_x > _x1) _x1 = _x; if (_y < _y0) _y0 = _y; if (_y > _y1) _y1 = _y; }
-          pts.push([(bx / W - 0.5) * ww, (0.5 - by / H) * wh, bv / 255]);
+      /* [v2.18] 超预算时按二维网格规则抽稀（每 cs×cs 块取最亮像素），点阵整齐、
+         笔画边界利落；随机洗牌抽稀会成团出洞，字边看着就毛。 */
+      const collect = (cs) => {
+        const pts = [];
+        let _x0 = 1e9, _x1 = -1e9, _y0 = 1e9, _y1 = -1e9;               // [v2.5] 分栏排版要知字的真实外框（世界单位，未缩）
+        for (let y = 0; y < H; y += cs) {
+          for (let x = 0; x < W; x += cs) {
+            let bx = x, by = y, bv = 0;                // 取格内最 alpha 的像素中心，笔画更实
+            for (let j = 0; j < cs && y + j < H; j++)
+              for (let i2 = 0; i2 < cs && x + i2 < W; i2++) {
+                const v = d[((y + j) * W + (x + i2)) * 4 + 3];
+                if (v > bv) { bv = v; bx = x + i2; by = y + j; }
+              }
+            if (bv < 130) continue;
+            const _x = (bx / W - 0.5) * ww, _y = (0.5 - by / H) * wh;
+            if (_x < _x0) _x0 = _x; if (_x > _x1) _x1 = _x; if (_y < _y0) _y0 = _y; if (_y > _y1) _y1 = _y;
+            pts.push([_x, _y, bv / 255]);
+          }
         }
+        return { pts, ext: { x0: _x0, x1: _x1, y0: _y0, y1: _y1 } };
+      };
+      let grid = collect(step);
+      if (grid.pts.length > maxPts) {
+        /* round 而不是 ceil：ceil 会一路顶到上一档（k=4 只剩 4000 点，撒芝麻），
+           round 取最近档，目标 6800 → k=3 ≈ 7200 点，密度就够连成实心笔画了 */
+        grid = collect(step * Math.max(2, Math.round(Math.sqrt(grid.pts.length / maxPts))));
       }
-      this.textExtent = { x0: _x0, x1: _x1, y0: _y0, y1: _y1 };   // [v2.5] 给分栏排版用的字外框
-      if (pts.length > maxPts) {          // 超预算就随机抽稀（打乱后截断，避免只留上半）
-        for (let i = pts.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = pts[i]; pts[i] = pts[j]; pts[j] = t; }
-        pts.length = maxPts;
-      }
+      const pts = grid.pts;
+      this.textExtent = grid.ext;   // [v2.5] 给分栏排版用的字外框
       return pts;
     }
 
@@ -1932,11 +1951,13 @@ void main(){
         if (!ok(k[i])) continue;
         if ((seen++ % stride) !== 0) continue;
         const p = pts[used % pts.length];
-        const jit = used >= pts.length ? 0.075 : 0.03;    // 一个笔画点摊到多颗粒子时抖动更大：字才有"粒子感"
+        /* [v2.18] 抖动收紧（原来 0.075/0.03，字边缘被抖出 ±1.5~3.7px 的毛边）；
+           笔画要靠采样点本身的密度连成实心，不能再靠抖。 */
+        const jit = used >= pts.length ? 0.035 : 0.014;
         const o = i * 3;
         text[o] = p[0] + (Math.random() - 0.5) * jit * 2;
         text[o + 1] = p[1] + (Math.random() - 0.5) * jit * 2;
-        text[o + 2] = (Math.random() - 0.5) * 0.55;       // 厚度：字不是一个平面，绕过去时才有体积
+        text[o + 2] = (Math.random() - 0.5) * 0.30;       // 厚度：字不是一个平面，绕过去时才有体积
         sel[i] = 1; used++;
       }
       this.textInfo = { lines: this.textInfo.lines, points: pts.length, picked: used };
@@ -1951,7 +1972,9 @@ void main(){
       if (!clean.length) return 0;
       const pts = this.sampleText(clean, opt || {});
       this.textInfo.lines = clean.length;
-      const used = this.setMorphTargets(pts, (opt && opt.budget) || 9000);
+      /* 点数是 sampleText 的网格抽稀定的，这里全量使用：若按 budget 截，pts 是
+         扫描序，截出来的只有信的上半截（v2.16 踩过的坑） */
+      const used = this.setMorphTargets(pts, pts.length);
       this.textInfo.lines = clean.length;
       return used;
     }
@@ -2260,6 +2283,7 @@ void main(){
     setScatter(v) { this.scatter = clamp(typeof v === 'number' ? v : 0, 0, 1); }
     setTextAmount(v) { this.textAmount = clamp(typeof v === 'number' ? v : 0, 0, 1); }
     setTextTwist(v) { this.textTwist = typeof v === 'number' ? v : 0; }
+    setWord2D(v) { this.textWord = clamp(typeof v === 'number' ? v : 0, 0, 1); }   // [v2.18] 矢量字面层接管量
 
     /* 逐步错误探针：只有 opts.debug 为真时才付这点开销 */
     _tick(step) {
@@ -2379,6 +2403,7 @@ void main(){
       P.v3('u_textCenter', this.textAnchor());        // [v2.4] 分栏时机位横移后的文字锚点
       P.u('u_textScale', this.textScale);             // [v2.5] 手机分栏时整块字等比缩小
       P.u('u_textTwist', this.textTwist || 0);
+      P.u('u_textWord', this.textWord || 0);          // [v2.18] 矢量字面层淡入 → 粒子字让位
       P.u('u_scatterTwist', 1.35);
       P.u('u_intro', this.intro);
       P.u('u_countdown', -1);
@@ -2595,6 +2620,7 @@ this._tick('blurV');
       setScatter: (v) => t.setScatter(v),
       setTextAmount: (v) => t.setTextAmount(v),
       setTextTwist: (v) => t.setTextTwist(v),
+      setWord2D: (v) => t.setWord2D(v),
       get textInfo() { return t.textInfo; },
       get textExtent() { return t.textExtent; },
       focusRect() {                                     /* [v2.5] 放大那张此刻在屏幕上的真实框（飞行途中也在动）：
@@ -2604,20 +2630,32 @@ this._tick('blurV');
         return { x: r.sx, y: r.sy, w: r.hw * 2, h: r.hh * 2 };
       },
       screenOfText(scale) {                             /* [v2.5] 分栏取证：字块投到屏幕上的方框（css px）。
-         正对着相机的平面，深度 dd 上"半屏宽"就是 tanH*dd*aspect，所以外框直接线性换算；
-         dolly 之后机位平移，textAnchor 是死的世界点，dx 自己就把画面左移算进去了。 */
-        const e = t.textExtent, b = t.basis; if (!e || !b) return null;
+         [v2.18] 改真投影，和顶点着色器走同一条变换：字面局部点 (lx,ly) 先乘 u_textScale、
+         经 transpose(mat3(view)) 转到世界（着色器就是这么摆字的），再乘 view·proj 落到 ndc。
+         旧版拿欧氏距离当深度——文本离轴时视深 z<dd，比例整体偏小、越靠边越歪，矢量字面层
+         照着它画就会缩水错位。textAmount=1 时 twist=0，字面正对相机，四角即精确外框。 */
+        const e = t.textExtent, V = t.view, M = t.proj;
+        if (!e || !V || !M) return null;
         const k = (typeof scale === 'number' ? scale : t.textScale);
-        const a = t.textAnchor(), tanH = Math.tan((FOV * Math.PI) / 180 / 2);
-        const aspect = (t.renderW || 9) / (t.renderH || 16), cw = t.cssW || 0, ch = t.cssH || 0;
-        const ex = a[0] - b.eye[0], ey = a[1] - b.eye[1], ez = a[2] - b.eye[2];
-        const dd = Math.max(0.5, Math.hypot(ex, ey, ez));
-        const dx = ex * b.r[0] + ey * b.r[1] + ez * b.r[2], dy = ex * b.u[0] + ey * b.u[1] + ez * b.u[2];
-        const pxX = cw / 2 / (tanH * dd * aspect), pxY = ch / 2 / (tanH * dd);
-        const cx = cw / 2 + dx * pxX, cy = ch / 2 - dy * pxY;
-        return { l: Math.round(cx + e.x0 * k * pxX), r: Math.round(cx + e.x1 * k * pxX),
-                 t: Math.round(cy - e.y1 * k * pxY), b: Math.round(cy - e.y0 * k * pxY),
-                 cx: Math.round(cx), cy: Math.round(cy), d: +dd.toFixed(1) };
+        const a = t.textAnchor(), cw = t.cssW || 0, ch = t.cssH || 0;
+        const tw = (lx, ly) => {
+          const x = a[0] + (V[0] * lx + V[1] * ly) * k;          // transpose(mat3(V)) * local：
+          const y = a[1] + (V[4] * lx + V[5] * ly) * k;          // 局部 x 对右轴 (V0,V4,V8)、
+          const z = a[2] + (V[8] * lx + V[9] * ly) * k;          // 局部 y 对上轴 (V1,V5,V9)
+          const vx = V[0] * x + V[4] * y + V[8] * z + V[12];
+          const vy = V[1] * x + V[5] * y + V[9] * z + V[13];
+          const vz = V[2] * x + V[6] * y + V[10] * z + V[14];
+          const px_ = M[0] * vx + M[4] * vy + M[8] * vz + M[12];
+          const py_ = M[1] * vx + M[5] * vy + M[9] * vz + M[13];
+          const pw = Math.max(0.1, -vz);                          // 透视矩阵下 clip w = -vz
+          return [cw / 2 + (px_ / pw) * cw / 2, ch / 2 - (py_ / pw) * ch / 2, pw];
+        };
+        const A = tw(e.x0, e.y1), B = tw(e.x1, e.y1), C = tw(e.x0, e.y0), D = tw(e.x1, e.y0);
+        const l = Math.round(Math.min(A[0], B[0], C[0], D[0])), r = Math.round(Math.max(A[0], B[0], C[0], D[0]));
+        const tp = Math.round(Math.min(A[1], B[1], C[1], D[1])), bt = Math.round(Math.max(A[1], B[1], C[1], D[1]));
+        return { l: l, r: r, t: tp, b: bt,
+                 cx: Math.round((l + r) / 2), cy: Math.round((tp + bt) / 2),
+                 d: +((A[2] + D[2]) / 2).toFixed(1) };
       },
       setPhotos: (list) => t.setPhotos(list),
       setPhotoGate: (v) => t.setPhotoGate(v),
@@ -2629,6 +2667,7 @@ this._tick('blurV');
       photoAspect: (i) => (t.photos[i] ? (t.photos[i].aspect || t.photoAspect || 0.75) : 0.75),
       setFocusBox: (w, h) => t.setFocusBox(w, h),
       get dolly() { return t.dolly; }, get textScale() { return t.textScale; },
+      get textAmount() { return t.textAmount; },   // [v2.18] #sky 字面层按它淡入淡出
       setPhotoBudget: (n) => t.setPhotoBudget(n),
       pickPhoto: (nx, ny) => t.pickPhoto(nx, ny),
       focusPhoto: (i) => t.focusPhoto(i),
