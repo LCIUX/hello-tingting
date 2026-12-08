@@ -1,0 +1,91 @@
+/* ============================================================================
+ * content.js — 你要改的文件（DESIGN.md §14）
+ * v2.2：照片换成真实相册（74 张，按时间排），配置见下面 photos。
+ * 换字、换歌、调手感，只动这个文件，不碰 index.html 的动画代码。
+ *
+ * ⚠️ 改完 corner / hint 里任何中文字，必须重跑字体子集，否则新字会变成豆腐块 □：
+ *      python3 tools/subset.py
+ *
+ * v1.9 的六屏版配置（时间线 / 信纸 / 祝福语 / 照片 / 签 / 彩蛋）整份留在
+ * tools/legacy/content.v1.9.js，文案原文在 DESIGN.md 附录 A——要捞回哪条都不用重写。
+ * ==========================================================================*/
+
+window.XMAS = {
+
+  /* ---- 页面上仅有的两处文字（§4 裁决 3）---- */
+  corner: "Merry Christmas",              // 左上角标（常驻）
+  hint: "按住树拖一拖看看",                // 底部引导语：首次成功拖树后淡出，不再回来
+
+  /* ---- 音频（§9：手势同步栈解锁，v2.0 起由"首次任意交互"触发）---- */
+  audio: { src: "assets/audio/bgm.mp3", volume: 0.5 },
+
+  /* ---- 相机轨道（§4.3）。整块删掉也行，index.html 里有同样的默认值 ---- */
+  orbit: {
+    drag: true,                    // 单指 / 鼠标拖动转树
+    zoom: true,                    // 双指捏合 + 桌面滚轮拉近推远
+    autoSpin: 0.08,                // 松手自转 rad/s；系统开了"减弱动态效果"时代码强制 0
+    distance: { min: 12, max: 36 } // 与拍摄源项目一致的夹取
+  },
+
+  /* ---- 开场模式（§4.1）：direct = 打开就是终态；chain = 旧的散星→雪橇→树→拼字粒子链 ----
+     v2.0 里 chain 只演粒子，页面上不会再出现任何屏文字；也可用 ?mode=chain 临时切换。 */
+  intro: { mode: "direct" },
+
+  /* ---- 点树炸开后凝出的话（v2.1）。写成数组就是两行；也可以一句字符串 ---- */
+  morphText: ["听听，", "圣诞快乐呀"],
+  morph: {
+    seconds: 1.7,        // 一开一合各约这么久（前半炸开、后半成字）
+    worldWidth: 7.2,     // 字在 3D 里的横向尺度（树高约 9.5，7.2 ≈ 盖过树冠）
+    center: [0, 5.45, 0],// 字的中心：略高于树腰，星云里最容得下它的位置
+    charPx: 150, step: 3, budget: 9000,
+    font: '"XMasTitle", serif'
+  },
+
+  /* ---- 星云里的照片（57 张，按时间排；第 1 张 = 第一张合照.jpg）----
+     assetVersion 是这批图的"版本号"：index.html 会把它拼成 pNN.webp?v=…，
+     没有它，换过照片之后浏览器会继续端出**上一批的缓存**（占位图就是这么赖着不走的）。
+     这一整段由 tools/gen_assets.py --from 自动同步，手工改也行，但下次跑 --from 会被覆盖。
+     编号↔原文件名的对账表：assets/photos/MANIFEST.json（原图在 听听圣诞节快乐，不进项目）
+     重新导入：python3 tools/gen_assets.py --from "<相册文件夹>" --first 第一张合照.jpg
+     只想让某几张上墙：把它们留在文件夹里、其余挪走再跑一次即可（--no-content 可以只压图不改配置）。 */
+  photos: [
+    { src: "assets/photos/p01.webp", date: "2023-12-31" }, { src: "assets/photos/p02.webp", date: "2023-03-12" },
+    { src: "assets/photos/p03.webp", date: "2023-03-30" }, { src: "assets/photos/p04.webp", date: "2023-04-04" },
+    { src: "assets/photos/p05.webp", date: "2023-04-08" }, { src: "assets/photos/p06.webp", date: "2023-04-20" },
+    { src: "assets/photos/p07.webp", date: "2023-05-05" }, { src: "assets/photos/p08.webp", date: "2023-05-09" },
+    { src: "assets/photos/p09.webp", date: "2023-05-09" }, { src: "assets/photos/p10.webp", date: "2023-05-10" },
+    { src: "assets/photos/p11.webp", date: "2023-05-11" }, { src: "assets/photos/p12.webp", date: "2023-06-05" },
+    { src: "assets/photos/p13.webp", date: "2023-06-05" }, { src: "assets/photos/p14.webp", date: "2023-06-13" },
+    { src: "assets/photos/p15.webp", date: "2023-06-16" }, { src: "assets/photos/p16.webp", date: "2023-06-16" },
+    { src: "assets/photos/p17.webp", date: "2023-07-02" }, { src: "assets/photos/p18.webp", date: "2023-08-06" },
+    { src: "assets/photos/p19.webp", date: "2023-08-15" }, { src: "assets/photos/p20.webp", date: "2023-10-03" },
+    { src: "assets/photos/p21.webp", date: "2023-10-03" }, { src: "assets/photos/p22.webp", date: "2023-10-04" },
+    { src: "assets/photos/p23.webp", date: "2023-10-04" }, { src: "assets/photos/p24.webp", date: "2023-10-07" },
+    { src: "assets/photos/p25.webp", date: "2023-10-07" }, { src: "assets/photos/p26.webp", date: "2023-12-10" },
+    { src: "assets/photos/p27.webp", date: "2024-01-07" }, { src: "assets/photos/p28.webp", date: "2024-01-20" },
+    { src: "assets/photos/p29.webp", date: "2024-02-19" }, { src: "assets/photos/p30.webp", date: "2024-04-02" },
+    { src: "assets/photos/p31.webp", date: "2024-04-02" }, { src: "assets/photos/p32.webp", date: "2026-01-20" },
+    { src: "assets/photos/p33.webp", date: "2026-01-20" }, { src: "assets/photos/p34.webp", date: "2026-02-03" },
+    { src: "assets/photos/p35.webp", date: "2026-02-07" }, { src: "assets/photos/p36.webp", date: "2026-02-07" },
+    { src: "assets/photos/p37.webp", date: "2026-02-09" }, { src: "assets/photos/p38.webp", date: "2026-11-01" },
+    { src: "assets/photos/p39.webp", date: "2026-11-01" }, { src: "assets/photos/p40.webp", date: "2026-11-02" },
+    { src: "assets/photos/p41.webp", date: "2026-11-02" }, { src: "assets/photos/p42.webp", date: "2026-11-02" },
+    { src: "assets/photos/p43.webp", date: "2026-11-12" }, { src: "assets/photos/p44.webp", date: "2026-12-08" },
+    { src: "assets/photos/p45.webp", date: "2026-12-08" }, { src: "assets/photos/p46.webp", date: "2026-12-08" },
+    { src: "assets/photos/p47.webp", date: "2026-12-08" }, { src: "assets/photos/p48.webp", date: "2026-12-08" },
+    { src: "assets/photos/p49.webp", date: "2026-12-08" }, { src: "assets/photos/p50.webp", date: "2026-12-08" },
+    { src: "assets/photos/p51.webp", date: "2026-12-08" }, { src: "assets/photos/p52.webp", date: "2026-12-08" },
+    { src: "assets/photos/p53.webp", date: "2026-12-08" }, { src: "assets/photos/p54.webp", date: "2026-12-08" },
+    { src: "assets/photos/p55.webp", date: "2026-12-08" }, { src: "assets/photos/p56.webp", date: "2026-12-08" },
+    { src: "assets/photos/p57.webp", date: "2026-12-08" }
+  ],
+
+  assetVersion: "20261208-0eeb28",   // 由 --from 自动生成，别手改
+
+  /* ---- 拼字机器（2D 降级路径与 ?mode=chain 还在用）---- */
+  titleWord: "听听",
+  wordGrade: "A",
+
+  /* ---- 其它开关（§12.4）---- */
+  enable: { reducedMotion: "auto" }
+};
