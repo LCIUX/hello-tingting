@@ -88,6 +88,10 @@ window.XMAS = {
     { src: "assets/photos/p57.webp", date: "2026-12-08" }
   ],
 
+  /* [v2.19] 照片墙的列钉选：键 = photos 里的 src，值 = 列号（0 起，1 = 第二列）。
+     只影响最后一页的照片墙排布；p01（镜中拍立得）最重要，钉在第二列、第一眼可见。 */
+  wallPin: { "assets/photos/p01.webp": 1 },
+
   assetVersion: "20261208-0eeb28",   // 由 --from 自动生成，别手改
 
   /* ---- 拼字机器（2D 降级路径与 ?mode=chain 还在用）---- */

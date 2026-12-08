@@ -175,16 +175,17 @@ html.rotl #corner{
 }
 #wall.on{opacity:1;pointer-events:auto}
 /* [v2.16] 桌面与手机横屏的字都是一封 11~13 行的信，字带比两行短字宽得多：整面墙右移到
-   69% 起、横向遮罩整体右移 14 个百分点——信压到的那一段只剩两三成不透明度，还读得清。
-   手机竖屏没有第三页，用不上这套。 */
-#wall.band .stage{perspective-origin:69% 50%}
-#wall.band .plane{left:69%}
+   字带右边、横向遮罩整体右移——信压到的那一段只剩两三成不透明度，还读得清。
+   [v2.19] 墙的 4 列改成按横向带 31.5%→99.5% 精确等分（中心 65.5%）；右缘遮罩不再从 88%
+   起渐隐（那会把最右一列整列吃没），只在最后 1% 溶边。手机竖屏没有第三页，用不上这套。 */
+#wall.band .stage{perspective-origin:65.5% 50%}
+#wall.band .plane{left:65.5%}
 #wall.band{
   -webkit-mask-image:
-    linear-gradient(90deg,transparent 18%,rgba(0,0,0,.20) 34%,rgba(0,0,0,.55) 48%,#000 62%,#000 88%,rgba(0,0,0,.5) 96%,transparent 100%),
+    linear-gradient(90deg,transparent 14%,rgba(0,0,0,.20) 30%,rgba(0,0,0,.55) 43%,#000 56%),
     linear-gradient(180deg,transparent 0%,#000 9%,#000 91%,transparent 100%);
   mask-image:
-    linear-gradient(90deg,transparent 18%,rgba(0,0,0,.20) 34%,rgba(0,0,0,.55) 48%,#000 62%,#000 88%,rgba(0,0,0,.5) 96%,transparent 100%),
+    linear-gradient(90deg,transparent 14%,rgba(0,0,0,.20) 30%,rgba(0,0,0,.55) 43%,#000 56%),
     linear-gradient(180deg,transparent 0%,#000 9%,#000 91%,transparent 100%)
 }
 #wall.on.dim{opacity:.2}
@@ -326,8 +327,8 @@ function resize(){
   layout(); sprites(); buildAll();
   if (GL) { GL.setViewport(W, H); GL.resize(); const p = SPLIT ? SPLITP() : null;
             GL.setFocusBox(p ? p.box[0] : 0.92, p ? p.box[1] : 0.70); }
-  /* [v2.9] 窗口尺寸变了：照片墙的列宽/张数是按旧墙算的，漂超过 60px 就重建（墙宽 ≈ W·0.6） */
-  if (WALL.built && Math.abs(W * 0.6 - WALL.wallW) > 60) wallBuild(true);
+  /* [v2.9] 窗口尺寸变了：照片墙的列宽/张数是按旧墙算的，漂超过 60px 就重建（墙宽 = 横向带宽） */
+  if (WALL.built && Math.abs((WALL_BAND.r - WALL_BAND.l) * W - WALL.wallW) > 60) wallBuild(true);
 }
 /* ---------- 精灵预渲染（§13：主循环只 drawImage） ---------- */
 function makeSprite(c, r, soft){
@@ -1898,7 +1899,12 @@ document.addEventListener('fullscreenchange', ()=>{
      2) 图片全部预加载 + 同步解码（原来 lazy + async 会让新进视野的瓦片先露出 #0b0b12
         的底色，看起来就是"放着放着一块突然黑了"）；
      3) 瓦片可点：点在右边放大展示（#wfocus），点在字上才回树。
+   [v2.19] 最右一列恢复可见：4 列按屏幕横向带（31.5%→99.5%）精确等分，基准倾角收到 2°，
+     右缘遮罩只在最后 1% 溶边；X.wallPin 可把指定照片钉进某列（p01 钉第二列）。
    =========================================================================== */
+/* [v2.19] 墙在屏幕上占的横向带（W 的比例）：左缘叠着字带右半，右缘留 0.5% 给遮罩溶边。
+   4 列在这条带里等分；CSS 的 .plane left / perspective-origin 取带中心 65.5%。 */
+const WALL_BAND = { l: 0.315, r: 0.995 };
 const WALL = {
   built:false, wallW:0, wallH:0, gap:16, tileH:0, unit:0, colW:0, columns:0,
   tracks:[], tileEls:[], copyH:[], offsets:[], vels:[], base:[],
@@ -1909,29 +1915,35 @@ function wallBuild(force){
   const el = document.getElementById('wall');
   const plane = el && el.querySelector('.plane');
   if (!plane || (WALL.built && !force)) return;
-  /* [v2.11] 容器是全屏的，但列宽/张数仍按"右 3/5 的版心"算——墙的主体还在右边，
-     多出来的左边那几列才是越进文字区的部分（平面中心在 CSS 里是 62%）。 */
-  const wallW = Math.round(W * 0.6);
+  /* [v2.19] 列宽不再按 wallW*1.3 放大：4 列按屏幕上的横向带精确等分，整面墙（含最右一列）
+     都落在屏内。旧算法 1.3 倍 × scale(1.18) 把右列甩出右缘，再被右缘 88%→100% 的遮罩
+     吃干净——最右那列等于不存在。 */
+  const wallW = Math.round((WALL_BAND.r - WALL_BAND.l) * W);
   const wallH = el.clientHeight || H;
   if (wallW < 40 || wallH < 40) return;
   const gap = 16;
   const columns = 4;
-  /* 平板比墙宽 1.3 倍：倾斜 + 视差转过去时两头不能露底，多出来的部分由遮罩吃掉 */
-  const tileW = Math.max(120, Math.round(wallW * 1.3 / columns) - gap);
+  const tileW = Math.max(96, Math.floor(wallW / columns) - gap);
   const tileH = Math.round(tileW * 0.72);
   const unit = tileH + gap;
   /* 轨道循环的覆盖条件：平面以中心对齐（translate(-50%,-50%)），轨道又被 -offset 上移、
      offset 在 [0, copyH) 里循环，所以瓦片实际占据"中心坐标"里的 [-T/2-off, T/2-off]。
      要让可见带 [-V, V] 永远被盖住，最坏情况是 off 逼近 copyH：T/2 - copyH >= V，
      即 copies >= 2V/copyH + 2。少一份就会在某些相位露出整块空档（"放着放着一块突然黑了"）。
-     2V 取 wallH*1.8：平面有 1.18 放大 + rotateX/rotateY 倾斜 + 指针视差，
-     实测 1086 高的屏上左边那列最远要看到 V≈771，1.8 倍留足余量。 */
+     2V 取 wallH*1.8：2° 基准倾角 + 指针视差的余量，宁可多备一份也别在某个相位露空。 */
   const need = wallH * 1.8;
   const raw = (X.photos || []);
-  const photos = raw.map(p => purl(typeof p === 'string' ? p : (p && p.src) || p)).filter(Boolean);
+  const pinMap = X.wallPin || {};
+  const photos = raw.map((p, i) => {
+    const s = typeof p === 'string' ? p : (p && p.src) || p;
+    const pin = +pinMap[s];
+    return { src: purl(s), i: i, col: Number.isInteger(pin) ? pin : -1 };
+  }).filter(p => !!p.src);
   if (!photos.length) return;
   const cols = Array.from({ length:columns }, () => []);
-  photos.forEach((src, i) => cols[i % columns].push({ src, i }));
+  /* [v2.19] 被钉列的照片（X.wallPin）直接进目标列，其余照旧按 i%4 均分 */
+  photos.filter(ph => ph.col < 0 || ph.col >= columns).forEach((ph, i) => cols[i % columns].push(ph));
+  photos.filter(ph => ph.col >= 0 && ph.col < columns).forEach(ph => { ph.pinned = true; cols[ph.col].push(ph); });
   plane.textContent = '';
   WALL.tracks = []; WALL.tileEls = []; WALL.copyH = []; WALL.offsets = []; WALL.vels = []; WALL.base = [];
   cols.forEach((col, c) => {
@@ -1942,6 +1954,15 @@ function wallBuild(force){
     track.className = 'track';
     const copyH = Math.max(unit, col.length * unit);
     const copies = Math.max(2, Math.ceil(need / copyH) + 2);
+    const off0 = copyH * ((c * 0.37) % 1);
+    /* [v2.19] 钉进来的照片挪到"初始可见窗中心"的槽位：进页面第一眼就在屏上，不用等列漂一圈 */
+    const pins = col.filter(ph => ph.pinned);
+    if (pins.length){
+      const mid = (off0 + copies * copyH / 2) / unit;
+      const slot = ((Math.round(mid) % col.length) + col.length) % col.length;
+      const rest = col.filter(ph => !ph.pinned);
+      col.splice(0, col.length, ...rest.slice(0, slot), ...pins, ...rest.slice(slot));
+    }
     const list = [];
     for (let k = 0; k < copies; k++) for (const ph of col){
       const tile = document.createElement('div');
@@ -1967,7 +1988,7 @@ function wallBuild(force){
     WALL.tracks.push(track);
     WALL.tileEls.push(list);                        // [v2.11] wallPick 按 (列, 序号) 直接取节点
     WALL.copyH.push(copyH);
-    WALL.offsets.push(copyH * ((c * 0.37) % 1));
+    WALL.offsets.push(off0);
     WALL.vels.push(0);
     /* 速度 46px/s 打底，列间 ±45% 用黄金比散开；奇偶列反向（同源组件的 direction='up' 交替） */
     const pseudo = ((c * 0.6180339887 + 0.35) % 1) * 2 - 1;
@@ -2091,8 +2112,8 @@ function wallTap(px, py){
     const [lx, ly] = toLocal(e.clientX, e.clientY);
     const cw = el.clientWidth, ch = el.clientHeight;
     if (cw && ch){
-      WALL.tpx = (lx / cw - 0.5) * 4.8;   // 视差 ±4.8°（同源组件 parallax 0.6 × 8）
-      WALL.tpy = -(ly / ch - 0.5) * 4.8;
+      WALL.tpx = (lx / cw - 0.5) * 1.2;   // [v2.19] 视差收到 ±1.2°：4 列已排满带宽，再大右缘就甩出屏
+      WALL.tpy = -(ly / ch - 0.5) * 1.2;
     }
     /* 指针压在字上时不浮瓦片：越界的瓦片只按遮罩里的两三成不透明度飘着，
        一浮起就变成整块不透明的照片盖在字上。 */
@@ -2115,8 +2136,10 @@ function wallTick(dt){
     const damp = 1 - Math.exp(-dt / 0.12);
     WALL.px += (WALL.tpx - WALL.px) * damp;
     WALL.py += (WALL.tpy - WALL.py) * damp;
-    plane.style.transform = 'translate(-50%,-50%) scale(1.18) ' +
-      'rotateX(' + (14 + WALL.py) + 'deg) rotateY(' + (-12 + WALL.px) + 'deg) translateZ(-120px)';
+    /* [v2.19] 基准倾角从 rotateX 14° / rotateY -12° 收到 2°；1.18 放大与后推 120px 一起去掉——
+       列宽已按屏幕带宽精确等分，再放大/转狠一点都会把最右一列甩出屏幕。 */
+    plane.style.transform = 'translate(-50%,-50%) ' +
+      'rotateX(' + (2 + WALL.py) + 'deg) rotateY(' + (2 + WALL.px) + 'deg)';
   }
   if (!vis) return;
   const hold = !!WALL.focus;                                   // [v2.11] 放大某张时整面墙停漂
