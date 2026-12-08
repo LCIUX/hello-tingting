@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 22:26 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-08 22:33 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -783,7 +783,6 @@
       "uniform vec3 u_floorHaze;",
       "uniform float u_time;",
       "uniform float u_dark;   // [移植改动 C]",
-      "uniform float u_tone;   // [移植改动 E]",
       "in vec2 vUv;",
       "",
       "out vec4 fragColor;",
@@ -804,9 +803,7 @@
       "  vec3 finalCol = (color + sky) * vig;",
       "  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(u_time * 13.7) * 64.0, vec2(0.06711056, 0.00583715))));",
       "  finalCol += (ign - 0.5) * (1.35 / 255.0);",
-      "    float warmExcess = max(finalCol.r - finalCol.b, 0.0) * u_tone;   // [移植改动 E]",
-      "  finalCol += warmExcess * vec3(-0.25, 0.25, 1.0);",
-      "  finalCol *= mix(0.06, 1.0, clamp(u_dark, 0.0, 1.0));   // [移植改动 C]",
+      "    finalCol *= mix(0.06, 1.0, clamp(u_dark, 0.0, 1.0));   // [移植改动 C]",
       "  fragColor = vec4(max(finalCol, vec3(0.0)), 1.0);",
       "}",
       ""
@@ -1313,7 +1310,6 @@ void main(){
       this.bloomStrength = opts.bloom != null ? opts.bloom : 0.62;
       this.gain = opts.gain != null ? opts.gain : 1.8;
       this.floorGain = opts.floorGain != null ? opts.floorGain : 0.72;
-      this.tone = opts.tone != null ? opts.tone : 0.4;
       /* [v2.1] 星云 + 文字：scatter 0→1 = 树散成星云；textAmount 0→1 = 星云里浮出字 */
       this.scatter = 0;
       this.textAmount = 0;
@@ -1377,11 +1373,19 @@ void main(){
       const nu = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
       for (let i = 0; i < nu; i++) {
         const info = gl.getActiveUniform(p, i);
-        /* uniform 数组要同时留 "u_palette[0]" 和 "u_palette" 两个键：
-           只剥 [0] 会让 v3('u_palette[0]') 查不到位置而静默跳过，整棵树变成黑色 */
+        /* 数组 uniform（u_palette[5]）在枚举里只出现一次、名字带 [0]：每个元素的位置都要登记。
+           之前只留 [0] 和裸名，v3('u_palette[1]') 查不到就静默跳过——玫红/深玫/珍珠白
+           四档色永远停在 (0,0,0)，整棵树只剩 0 号金色，渲出来一片金黄（对不上参考的粉金星河）。 */
         U[info.name] = gl.getUniformLocation(p, info.name);
-        const base = info.name.replace(/\[0\]$/, '');
-        if (!(base in U)) U[base] = U[info.name];
+        const mArr = /^(.*)\[0\]$/.exec(info.name);
+        if (mArr) {
+          const base = mArr[1];
+          if (!(base in U)) U[base] = U[info.name];
+          for (let k = 1; k < (info.size || 1); k++) {
+            const nm = base + '[' + k + ']';
+            U[nm] = gl.getUniformLocation(p, nm);
+          }
+        }
       }
       const na = gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES);
       for (let i = 0; i < na; i++) { const info = gl.getActiveAttrib(p, i); A[info.name] = gl.getAttribLocation(p, info.name); }
@@ -2226,7 +2230,6 @@ this._tick('blurH');
       this.pComp.v3('u_floorHaze', THEME.floorHaze);
 this._tick('blurV');
             this.pComp.u('u_dark', this._dark == null ? 1 : this._dark);
-      this.pComp.u('u_tone', this.tone);
       this._tick('composite');
       this._drawQuad(this.pComp);
       this._tick('screen');
