@@ -174,6 +174,19 @@ html.rotl #corner{
   -webkit-mask-composite:source-in;mask-composite:intersect
 }
 #wall.on{opacity:1;pointer-events:auto}
+/* [v2.16] 桌面与手机横屏的字都是一封 11~13 行的信，字带比两行短字宽得多：整面墙右移到
+   69% 起、横向遮罩整体右移 14 个百分点——信压到的那一段只剩两三成不透明度，还读得清。
+   手机竖屏没有第三页，用不上这套。 */
+#wall.band .stage{perspective-origin:69% 50%}
+#wall.band .plane{left:69%}
+#wall.band{
+  -webkit-mask-image:
+    linear-gradient(90deg,transparent 18%,rgba(0,0,0,.20) 34%,rgba(0,0,0,.55) 48%,#000 62%,#000 88%,rgba(0,0,0,.5) 96%,transparent 100%),
+    linear-gradient(180deg,transparent 0%,#000 9%,#000 91%,transparent 100%);
+  mask-image:
+    linear-gradient(90deg,transparent 18%,rgba(0,0,0,.20) 34%,rgba(0,0,0,.55) 48%,#000 62%,#000 88%,rgba(0,0,0,.5) 96%,transparent 100%),
+    linear-gradient(180deg,transparent 0%,#000 9%,#000 91%,transparent 100%)
+}
 #wall.on.dim{opacity:.2}
 /* 透视必须关在 .stage 里：把 perspective 直接挂在 #wall 上会让 preserve-3d 的子层
    逃出 overflow/mask 的裁剪（Chromium 实测平板从 512px 一直画到 300px，压住左边的字）。
@@ -189,17 +202,19 @@ html.rotl #corner{
 #wall .tile{position:relative;flex:0 0 auto;transform-style:preserve-3d}
 #wall .tile .in{
   position:absolute;inset:calc(var(--wg,16px) / 2);display:block;border-radius:12px;
-  overflow:hidden;background:#0b0b12;opacity:.55;transform:translateZ(0);pointer-events:none;
+  overflow:hidden;background:#0b0b12;opacity:1;transform:translateZ(0);pointer-events:none;
   transition:transform .42s cubic-bezier(.22,1,.36,1),opacity .42s cubic-bezier(.22,1,.36,1),
              box-shadow .42s cubic-bezier(.22,1,.36,1)
 }
 #wall .tile img{
-  width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.92);
+  width:100%;height:100%;object-fit:cover;display:block;filter:saturate(1);
   transition:filter .42s cubic-bezier(.22,1,.36,1);user-select:none;-webkit-user-drag:none
 }
-#wall .tile .sh{position:absolute;inset:0;background:#060010;opacity:.4;pointer-events:none;transition:opacity .42s}
+/* [v2.17] 默认全部高亮：以前 .in 常驻 55% + 40% 黑罩，鼠标悬浮才亮，触屏上等于永远灰着。
+   现在常亮；悬浮只保留浮起/投影。 */
+#wall .tile .sh{position:absolute;inset:0;background:#060010;opacity:0;pointer-events:none;transition:opacity .42s}
 #wall .tile.on .in{opacity:1;transform:translateZ(64px);box-shadow:0 24px 60px -18px rgba(0,0,0,.7)}
-#wall .tile.on img{filter:saturate(1.05)}
+#wall .tile.on img{filter:saturate(1.08)}
 #wall .tile.on .sh{opacity:0}
 @media (prefers-reduced-motion:reduce){#wall .plane,#wall .track{will-change:auto}}
 /* [v2.11] 最后一页点照片：放大在右边展示（左边文本不动）。pointer-events:none——
@@ -212,6 +227,10 @@ html.rotl #corner{
 #wfocus.on .pic{transform:none}
 #wfocus img{display:block;max-width:min(88%,46vw);max-height:74vh;border-radius:14px;
   box-shadow:0 34px 90px -26px rgba(0,0,0,.9),0 0 0 1px rgba(255,222,164,.30)}
+/* [v2.17] 手机横屏：字带只占左边三成多，右边整幅可以让给照片。以前 46vw 封顶，
+   2.2:1 的图在 852 屏上只有 392×178，等于没放大；放宽到 62vw / 84vh（≈528×240）。 */
+html.touch.landsc #wfocus{left:34%}
+html.touch.landsc #wfocus img{max-width:min(94%,62vw);max-height:84vh}
 #wfocus .cap{font:600 14px/1.2 "XMasFlower",-apple-system,"PingFang SC",sans-serif;letter-spacing:.08em;
   color:rgba(255,243,230,.74);text-shadow:0 1px 8px rgba(0,0,0,.6)}
 </style>
@@ -386,6 +405,8 @@ const SPLIT_P = {
 function SPLITP(){ return SPLIT_P[LAND ? 'land' : 'port']; }   // 别叫 SP：那个名字早被精灵表占了（撞过一次花括号事故）
 function layout(){
   LAND = W > H * 1.15;
+  document.documentElement.classList.toggle('landsc', SPLIT && LAND);   // [v2.17] 手机横屏：墙内放大图放宽用
+  if (MODE.ready) applyText();              // [v2.16] 视口变了信要重排（worldWidth 按屏宽反算）
   /* §12.5：桌面横屏**不做独立排版**，而是收出一个竖屏比例的"版心"SW，
      所有横向尺寸都按 SW 算（手机上 SW === W，等于不影响竖屏）。 */
   const SW = Math.min(W, H * 0.58);
@@ -1138,7 +1159,8 @@ function morphTick(dt){
   const wallP = smooth(cl(MODE.wall, 0, 1));
   if (MODE.wall > 0.02) wallBuild();                    // 第一次真正要用时才建 DOM、装图
   const wallEl = document.getElementById('wall');
-  if (wallEl) wallEl.classList.toggle('on', MODE.wall > 0.02);
+  if (wallEl){ wallEl.classList.toggle('on', MODE.wall > 0.02);
+               wallEl.classList.toggle('band', !(SPLIT && !LAND)); }  // [v2.16] 有字带的两种屏：墙右移+遮罩右移（竖屏没墙）
   /* 墙出场时星云里的浮动照片退场：它们的角色由墙接棒，留着只会盖住左边新挪过去的字
      （实测 dolly 0.6 时一张贴近镜头的大卡片正好压在字上，字直接看不见了）。 */
   if (GL) GL.setPhotoGate(cl((sc - 0.35) / 0.5, 0, 1) * (1 - wallP));   // [v2.1] 照片在星云散开三四成后才浮出来
@@ -1153,25 +1175,17 @@ function morphTick(dt){
        panY = 1 - 2y/H（u 轴朝上、css y 朝下）。 */
     const lb = portPhone ? { bw:0.98, bh:0.96, panX:0, panY:0 }      // [v2.14] 竖屏点照片 = 铺满整屏
                  : SPLIT ? splitBox(focusAR()) : { bw:0.92, bh:0.70, panX:0, panY:1 - 2 * 0.44 };
-    const sp = SPLIT ? SPLITP() : { dolly:0, fx:1 };
-    /* [v2.9] 桌面：dolly 0.65 把字心推到 ≈0.20W（左 2/5 的中点附近）；字再按"吃掉左带六成宽"放大。
-       但屏幕字盒封顶 300px：投影把小屏的字等比放大，点数却固定，1920 全屏时 374px 的字盒密度只剩
-       六成，笔画糊成团——封顶后大屏的字略小一点，点密度和 1280 一致。
-       [v2.11] 手机横屏的字本来就按整屏宽排的，要塞进左带必须**缩小**，所以下限放到 0.42；
-       桌面永远只放大（下限 1.0），缩小会把已经调好的点密度打散。 */
-    let wallFx = 1;
-    if (wallOK && wallP > 0.001 && GL.screenOfText){
-      const t1 = GL.screenOfText(1);
-      if (t1 && t1.r - t1.l > 4) wallFx = cl(Math.min(0.62 * 0.4 * W, 300) / (t1.r - t1.l), SPLIT ? 0.42 : 1.0, 1.45);
-    }
+    const sp = SPLIT ? SPLITP() : { dolly:0 };
+    /* [v2.16] 信在 prepareText 里就按"目标版面"一次排好（桌面/横屏 0.30W、竖屏 0.86W），
+       进出第三页只横移机位、不再缩放：缩放会改点密度观感（v2.15 刚把"放大变糊"修掉，
+       这里再乘系数等于把糊请回来）。旧的 wallFx/300px 封顶是给两行短字用的，信不需要。 */
     GL.setDolly(SPLIT ? Math.max(sp.dolly * MODE.pan, 0.65 * wallP) : 0.65 * wallP);
     GL.setPhotoPan((Q_PPHOTO !== null ? Q_PPHOTO : lb.panX) * MODE.pan);
     /* 分栏的落点是"随着面板滑过去"的，所以乘 MODE.pan；桌面那 0.12 是常驻偏移，
        乘上 pan（=0）就等于没乘，换层那一帧照样跳 46px——别把两边共用一条缓动。 */
     GL.setPhotoPanY(lb.panY * (SPLIT ? MODE.pan : 1));    // [v2.6] 横图落到字带上方，需要竖向落点
     GL.setFocusBox(lb.bw, lb.bh);                         //       和高清层同一个盒子
-    GL.setTextScale(SPLIT && !wallOK ? 1 - (1 - sp.fx) * MODE.pan   // 手机竖屏：字是"边滑边缩"，不是瞬间变小
-                                 : 1 - (1 - wallFx) * wallP); }     // 出墙的两种屏：相机横移时把字收进左带
+    GL.setTextScale(1); }     // [v2.16] 字号由 letterFit 一次定好，第三页只横移机位
   if (Q_DOLLY !== null) GL.setDolly(Q_DOLLY);            // ?dolly=0.22 强制机位横移，取证/调参用
   if (Q_PPHOTO !== null && GL) GL.setPhotoPan(Q_PPHOTO);  // ?ppan=0.44 强制放大照片的横向位置
   if (GL){
@@ -1190,17 +1204,50 @@ function morphTick(dt){
   }
 }
 function smooth(x){ return x*x*(3-2*x); }
+/* [v2.16] 信有九行（含空行占位），不能再吃 worldWidth 7.2 那份"两行字"的定标：
+   那份定标下整信只有 ~214px 宽、一行 16px，读不了。改成按"可用版面"反算排版：
+   先试几种每行字数上限（长句折行、空行保留），取算出来字号最大的一档——字号同时
+   受版宽与版高约束（折完 11 行信在 393 高的横屏上，高度才是短板）。
+   桌面第三页的字带只有 ~0.30W（墙从 30% 起渐隐），所以桌面版宽按 0.30W 给，
+   第二页居中时这块字本来就比满屏窄，看起来就是一封竖着的信。
+   实测 pxPerWorld ≈ H/22.2（dolly=0）；worldWidth 定的是 canvas 宽（最宽行+左右各半字），
+   所以要 ch*(C+1)/pxPerWorld，写成 ch*C 会把字放大 (C+1)/C 倍。 */
+const LETTER_CAPS = [24, 16, 12, 10, 8];
+function letterFit(){
+  const availW = SPLIT ? (LAND ? 0.30 * W : 0.86 * W) : Math.min(0.30 * W, 420);
+  const availH = SPLIT ? (LAND ? 0.74 * H : 0.62 * H) : 0.72 * H;
+  let best = null;
+  for (const cap of LETTER_CAPS){
+    const ls = [];
+    for (const ln of MX){
+      if (!ln.trim()){ ls.push(ln); continue; }              // 空行是诗节间隔，不折
+      for (let i = 0; i < ln.length; i += cap) ls.push(ln.slice(i, i + cap));
+    }
+    let C = 1; for (const l of ls) if (l.length > C) C = l.length;
+    const ch = Math.min(availW / C, availH / (1.5 * ls.length));
+    if (!best || ch > best.ch) best = { ch:ch, ls:ls, C:C };
+  }
+  best.worldWidth = best.ch * (best.C + 1) * 22.2 / H;
+  best.budget = SPLIT ? 12000 : 24000;
+  return best;
+}
+function applyText(){
+  if (GL){ try {
+      const f = letterFit();
+      GL.setText(f.ls, { charPx:MOPT.charPx||150, step:Math.min(MOPT.step||3, SPLIT ? 3 : 2),
+                       worldWidth:f.worldWidth, font:MOPT.font||'"XMasTitle", serif', budget:f.budget,
+                       /* maxPts 必须等于 budget：采样数落在 (budget, maxPts] 区间时 sampleText 不洗牌，
+                          setMorphTargets 又按扫描顺序取前 budget 个——实测横屏只剩信的上半截。
+                          卡到 budget 就一定会洗牌，粒子在整封信上均匀落。 */
+                       maxPts:f.budget });
+    } catch(err){ if (console.warn) console.warn('[morph] 文字目标准备失败：', err && err.message); } }
+  else { word2D = sampleLines(letterFit().ls); }             // 2D 降级用同一份折行结果、自己的拼字机器
+}
 /* 文字目标只算一次（要扫 25 万粒子 + 栅格化字体），首次按下前在空闲里预热 */
 function prepareText(){
   if (MODE.ready) return;
   MODE.ready = true;
-  if (GL){ try {
-      /* [v2.9] 桌面字要放大到 ~1.45 倍去占左 2/5，点密度必须跟着加密（同一个 9000 预算、
-        采样步长封顶 2），否则字散成一片雪：实测 step3 放到 1.4 倍笔画就糊没了。 */
-      GL.setText(MX, { charPx:MOPT.charPx||150, step:Math.min(MOPT.step||3, SPLIT ? 3 : 2), worldWidth:MOPT.worldWidth||7.2,
-                       font:MOPT.font||'"XMasTitle", serif', budget:MOPT.budget||9000 }); }
-           catch(err){ if (console.warn) console.warn('[morph] 文字目标准备失败：', err && err.message); } }
-  else { word2D = sampleLines(MX); }                     // 2D 降级用同一份文案、自己的拼字机器
+  applyText();
 }
 /* [v2.1] 照片：GL 与 2D 两条路都要有，但**不是同一套数学**。
    GL 走运行时里的贴图 billboard（世界系固定 → 拖树有真视差）；
@@ -1260,8 +1307,8 @@ const gate2DPhoto = () => cl((MODE.gl - 0.35) / 0.5, 0, 1);
    否则交叉淡入的那半秒会看见两张照片各走各路。
    注意轴向：panX/panY 是"从屏心往右/往上多少个半屏"——世界系的 u 轴朝上，css 的 y 朝下，
    所以 panY = 1 - 2y/H 而不是 2y/H-1（写反过，实测横屏差 23px、竖屏整张跑到字下面）。 */
-function splitTextBand(sp){
-  if (GL && GL.screenOfText){ const t = GL.screenOfText(sp.fx); if (t) return t; }   // 按"分栏到底"的字宽算，别用动画中途的值，否则盒子边飞边变
+function splitTextBand(){
+  if (GL && GL.screenOfText){ const t = GL.screenOfText(); if (t) return t; }   // [v2.16] 字号不再随第三页缩放，直接问运行时当前的字框
   return { t: Math.round(H * 0.40), b: Math.round(H * 0.58) };                        // 2D 降级没有投影可问，给个保守带
 }
 function splitBox(ar){
@@ -1269,7 +1316,7 @@ function splitBox(ar){
   const wa = Math.min(W * p.box[0], H * p.box[1] * ar), ha = wa / ar;
   let best = { x: W * p.cx, y: H * p.cy, w: wa, h: ha, a: wa * ha,
                bw: p.box[0], bh: p.box[1], panX: 2 * p.cx - 1, panY: 1 - 2 * p.cy, dateAbove: false };
-  const tb = splitTextBand(p), gap = Math.round(H * 0.025) + 14;   // 14 = 日期那行字的位子
+  const tb = splitTextBand(), gap = Math.round(H * 0.025) + 14;   // 14 = 日期那行字的位子
   for (const band of [[Math.round(H * 0.055), tb.t - gap], [tb.b + gap, H - Math.round(H * 0.06)]]){
     const hAv = band[1] - band[0];
     if (hAv < H * 0.12) continue;
