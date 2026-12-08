@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-08 23:03 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-08 23:12 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -2408,6 +2408,9 @@ void main(){
     if (this.treeVisible) gl.drawElements(gl.TRIANGLES, this.ribN, gl.UNSIGNED_SHORT, 0);
 
       /* 3. 树顶五角星 */
+      /* [v2.7.1] 文字模式（scatter→1）星整组退场：点树炸字之后不该留一颗星飘在字顶上；
+         回到树形（scatter→0）自动复现。门控在绘制层，不动移植过来的 SDF 星源码。 */
+      const starShown = this.treeVisible && (this.scatter || 0) < 0.02;
       const S = this.pStar;
       gl.useProgram(S.p);
       S.m4('projectionMatrix', this.proj);
@@ -2419,10 +2422,10 @@ void main(){
       S.i('u_depthOnly', 0);
       this._bindAttrib(S, [['position', this.starBuf, 3]]);
       this._tick('star');
-    if (this.treeVisible) gl.drawArrays(gl.POINTS, 0, 1);
+    if (starShown) gl.drawArrays(gl.POINTS, 0, 1);
 
       /* 3b. 星体点云（v2.7：星"用粒子来做"，与 SDF 星同机位、同显隐；u_scatter 固定 0 与 SDF 星一致） */
-      if (this.treeVisible) {
+      if (starShown) {
         const SP = this.pStarP, bb = this.basis || this.cameraBasis();
         gl.useProgram(SP.p);
         SP.m4('projectionMatrix', this.proj);
@@ -2439,7 +2442,7 @@ void main(){
       }
 
       /* 3c. 树顶星爆发火花（v2.7） */
-      if (this.burstAlive || this._burstDirty) {
+      if (starShown && (this.burstAlive || this._burstDirty)) {
         this._uploadBurst();
         const BP = this.pBurst;
         gl.useProgram(BP.p);

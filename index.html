@@ -71,6 +71,7 @@ body{
   pointer-events:none
 }
 #corner.on{opacity:.92}
+#corner.hide{opacity:0}      /* 文字模式（点树炸字）里整条退场，回到树形自动淡回 */
 /* 竖屏：树几乎占满宽度，没有"树的左边"可放——收到右上方，避开音符按钮 */
 @media (orientation:portrait){
   #corner{
@@ -953,6 +954,9 @@ function morphTick(dt){
   const sc = cl(MODE.phase / 0.55, 0, 1);                 // 前 55%：树 → 星云
   const tx = cl((MODE.phase - 0.42) / 0.58, 0, 1);        // 后 58%：星云 → 字
   MODE.gl = sc;
+  /* [v2.7.1] 文字模式里花体祝福语也退场（与 GL 侧星体同一判据：只要目标态是字就藏，
+     收回途中立刻淡回）。每帧按目标态刷类名，比散在各个进出场分支里可靠。 */
+  document.getElementById('corner').classList.toggle('hide', MODE.want === 'text');
   if (GL) GL.setPhotoGate(cl((sc - 0.35) / 0.5, 0, 1));   // [v2.1] 照片在星云散开三四成后才浮出来
   /* 每帧都刷三条 uniform（三个 float 的开销可以忽略），
      这样沙箱软渲染把 dt 夹住、相位停在原地时也不会出现"uniform 忘了更新"的假象 */
