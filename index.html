@@ -1797,11 +1797,18 @@ function wallBuild(force){
   const wallH = el.clientHeight || H;
   if (wallW < 40 || wallH < 40) return;
   const gap = 16;
-  const columns = cl(Math.round(wallW / 210), 3, 6);
+  const columns = 4;
   /* 平板比墙宽 1.3 倍：倾斜 + 视差转过去时两头不能露底，多出来的部分由遮罩吃掉 */
   const tileW = Math.max(120, Math.round(wallW * 1.3 / columns) - gap);
   const tileH = Math.round(tileW * 0.72);
   const unit = tileH + gap;
+  /* 轨道循环的覆盖条件：平面以中心对齐（translate(-50%,-50%)），轨道又被 -offset 上移、
+     offset 在 [0, copyH) 里循环，所以瓦片实际占据"中心坐标"里的 [-T/2-off, T/2-off]。
+     要让可见带 [-V, V] 永远被盖住，最坏情况是 off 逼近 copyH：T/2 - copyH >= V，
+     即 copies >= 2V/copyH + 2。少一份就会在某些相位露出整块空档（"放着放着一块突然黑了"）。
+     2V 取 wallH*1.8：平面有 1.18 放大 + rotateX/rotateY 倾斜 + 指针视差，
+     实测 1086 高的屏上左边那列最远要看到 V≈771，1.8 倍留足余量。 */
+  const need = wallH * 1.8;
   const raw = (X.photos || []);
   const photos = raw.map(p => purl(typeof p === 'string' ? p : (p && p.src) || p)).filter(Boolean);
   if (!photos.length) return;
@@ -1816,7 +1823,7 @@ function wallBuild(force){
     const track = document.createElement('div');
     track.className = 'track';
     const copyH = Math.max(unit, col.length * unit);
-    const copies = Math.max(2, Math.ceil(wallH * 1.6 / copyH) + 1);
+    const copies = Math.max(2, Math.ceil(need / copyH) + 2);
     const list = [];
     for (let k = 0; k < copies; k++) for (const ph of col){
       const tile = document.createElement('div');
