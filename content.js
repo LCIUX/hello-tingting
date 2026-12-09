@@ -21,7 +21,14 @@ window.XMAS = {
   /* [v2.69] 原 changan.mp3 开头有 3.15 秒纯静音、结尾还有 2.65 秒静音（ffmpeg silencedetect 实测），
      听感就是"进站后前三秒没声音"。用 ffmpeg 剪成 changan-v2.mp3：从 3.10s 起、到 252.30s 止，
      并加 0.25s 淡入防爆音；总长 254.8s → 249.2s。换文件名而不是覆盖，老访客的缓存才不会继续放旧版。 */
-  audio: { src: "assets/audio/changan-v2.mp3", volume: 0.5 },
+  /* [v2.82] 拆成两段，用来做带宽调度：第一段（0–124.6s，2.4MB）先进站就加载；
+     照片全部就绪后才放行第二段（124.6–249.2s）。两段是 ffmpeg -c copy 无损切的，
+     接缝处实测有声音、无静音。src 保留指向第一段，兼容旧逻辑。 */
+  audio: {
+    parts: ["assets/audio/changan-a.mp3", "assets/audio/changan-b.mp3"],
+    src: "assets/audio/changan-a.mp3",
+    volume: 0.5
+  },
 
   /* ---- 相机轨道（§4.3）。整块删掉也行，index.html 里有同样的默认值 ---- */
   orbit: {

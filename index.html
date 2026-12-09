@@ -372,8 +372,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.81"></script>
-<script src="assets/tree-gl.js?v=2.81"></script>
+<script src="content.js?v=2.82"></script>
+<script src="assets/tree-gl.js?v=2.82"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1384,6 +1384,23 @@ function prepareText(){
   MODE.ready = true;
   applyText();
 }
+/* [v2.82] 等照片全部就绪（GL 纹理齐 / 2D 图齐），用来放行音乐第二段。
+   15 秒兜底：万一照片加载失败或用户没进照片海，也不能让第二段永远不下。 */
+function whenPhotosReady(cb){
+  const t0 = performance.now();
+  (function tick(){
+    let done = false;
+    try{
+      if (typeof GL !== 'undefined' && GL && Array.isArray(GL.photoRects) && GL.photoRects.length){
+        done = GL.photoRects.every(r => r.tex);
+      } else if (typeof PHOTOS !== 'undefined' && PHOTOS.length){
+        done = PHOTOS.every(p => p.ok);
+      }
+    }catch(_){}
+    if (done || performance.now() - t0 > 15000) cb();
+    else setTimeout(tick, 200);
+  })();
+}
 /* [v2.1] 照片：GL 与 2D 两条路都要有，但**不是同一套数学**。
    GL 走运行时里的贴图 billboard（世界系固定 → 拖树有真视差）；
    2D 用页面自己的伪相机（跟 ORB 同一组相位/压扁/缩放），照片永远是正对屏幕的矩形。 */
@@ -1920,11 +1937,15 @@ function tryAutoplay(){
 }
 (function initAudio(){
   const a = audio.el;
-  a.src = X.audio?.src || 'assets/audio/changan-v2.mp3';   // [v2.73] 兜底改成实际在用的曲子（bgm.mp3 那个占位音已删）
+  /* [v2.82] 音乐拆两段、按优先级调度：进站先只拉第一段（2.4MB），照片全部就绪后才放行第二段。
+     浏览器没有"下载到一半暂停"的接口，所以用两个文件来近似"先下一半，再让照片，再下另一半"。 */
+  const parts = (X.audio && Array.isArray(X.audio.parts) && X.audio.parts.length)
+    ? X.audio.parts.slice() : [X.audio?.src || 'assets/audio/changan-a.mp3'];
+  let part = 0;
+  audio.parts = parts; audio.part = 0;
+  a.src = parts[0];
   a.loop = false;
-  /* [v2.79] 回滚 v2.72 的流式播放（preload='metadata'）：网络一慢就"一阵一阵"地断续，
-     听感比多等一下更糟。恢复 preload='auto'——整首先缓冲下来，播的时候不会再卡。
-     代价是页面加载时要多拉 4.87MB（会和照片抢带宽），这一条是用户明确选择换回来的。 */
+  /* [v2.79] preload='auto'（不要流式）：流式在慢网下会一阵一阵断续，整首预缓冲才稳。 */
   a.preload = 'auto';
   a.playsInline = true; a.setAttribute('playsinline','');
   a.volume = X.audio?.volume ?? 0.5;
@@ -1933,7 +1954,29 @@ function tryAutoplay(){
   a.id = 'bgm';
   a.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-2px;bottom:0';
   document.body.appendChild(a);
-  a.addEventListener('ended', ()=>{ fadeTo(0, ()=>{ a.currentTime=0; if (audio.want) attemptPlay(false); fadeTo(X.audio?.volume??0.5); }); });
+  /* 第二段预热器：默认 preload='none' 完全不下载，等照片就绪再开闸。
+     它先把字节拉进 HTTP 缓存，主 <audio> 换 src 时基本是瞬间的事，接缝处不会停。 */
+  if (parts.length > 1){
+    const p2 = document.createElement('audio');
+    p2.preload = 'none';
+    p2.src = parts[1];
+    p2.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-2px;bottom:0';
+    document.body.appendChild(p2);
+    audio.warmPart2 = ()=>{ try { p2.preload = 'auto'; p2.load(); } catch(_){} };
+  } else {
+    audio.warmPart2 = null;
+  }
+  /* 播完一段就切下一段；最后一段播完回到第一段（整首循环） */
+  a.addEventListener('ended', ()=>{
+    fadeTo(0, ()=>{
+      part = (part + 1) % parts.length;
+      audio.part = part;
+      a.src = parts[part];
+      a.currentTime = 0;
+      if (audio.want) attemptPlay(false);
+      fadeTo(X.audio?.volume ?? 0.5);
+    });
+  });
   /* UI 只在真的出声时算"开"：静音兜底期间图标保持灰色，单击/首次手势才转白 */
   a.addEventListener('play', ()=> setMusicUI(!a.muted));
   a.addEventListener('pause', ()=> setMusicUI(false));
@@ -2511,13 +2554,17 @@ loadFonts().then(ok=>{
     const grow = INTRO_MODE === 'grow' && !reduce && !MODE.hold;
     if (grow) goGrow(); else goDirect();      // ← 打开就是这张画面（grow 时先长出来）
     armGestureUnlock();
-    if (MODE.hold) { prepareText(); preparePhotos(); }
+    if (MODE.hold) { prepareText(); preparePhotos(); whenPhotosReady(()=>{ if (audio.warmPart2) audio.warmPart2(); }); }
     else {
       /* [v2.73] 照片**提前到开场期**就装：原来要等生长动画播完（GROW_MS+400 ≈ 4.6 秒）才开始，
          于是照片请求到第 7 秒才发出、照片海要 9 秒多才齐。现在开场一开始就装，下载和树生长并行
          （实测照片请求从 ~7s 提前到 ~1s）。代价是开场那几秒多几次纹理上传，可能略微掉帧。
          文字采样仍然推迟——它要上传 3MB attribute，那个才是真容易卡的一步。 */
-      setTimeout(() => { preparePhotos(); }, 120);
+      setTimeout(() => {
+        preparePhotos();
+        /* [v2.82] 照片下完再放行音乐第二段：先音乐一半 → 再照片 → 再音乐另一半 */
+        whenPhotosReady(()=>{ if (audio.warmPart2) audio.warmPart2(); });
+      }, 120);
       setTimeout(() => { prepareText(); }, grow ? GROW_MS + 400 : 1400);
     }
     const st = Q.get('stage');
