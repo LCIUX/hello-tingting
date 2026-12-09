@@ -119,6 +119,11 @@ body{
   height:44px;display:flex;align-items:stretch;border-radius:22px;
   color:var(--ink);cursor:pointer
 }
+/* [v2.36] 手机端这条胶囊整体上移 8px（用户：现在偏下）。
+   只压 touch，桌面保持 v2.10/v2.12 的老位置（18px）。
+   写法：把原来的 +6px 换成 -2px = 净上移 8px，所以有刘海和无刘海的机型**都是**上移 8px，
+   不会因为 --sa-t 变大而多移；max(...,8px) 是防呆下限，万一 safe-area 取到 0 也不会贴死顶边。 */
+html.touch #dock{ top:max(calc(var(--sa-t) - 2px), 8px); }
 /* [v2.8] 横屏按钮（手机端专属）：点一下进全屏 + 锁横屏；锁不住的机型走 CSS 旋转兜底。 */
 #rotate{
   display:none;align-items:center;padding:0 16px;
