@@ -6,10 +6,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#06080F">
 <title>听听圣诞快乐</title>
-<!-- [v2.65] 右上角"重播"按钮的图标是一张外部 SVG（assets/andone.svg），
-     不像音符那样内联在 HTML 里，所以要等一个网络往返才会出现（约几十到几百毫秒）。
-     用 preload 让浏览器在解析到 <img> 之前就把它抓下来，视觉上就和另外两个图标同步了。 -->
-<link rel="preload" as="image" href="assets/andone.svg">
 <style>
 :root{
   color-scheme: dark;
@@ -154,14 +150,14 @@ html.touch #dock .dsep{display:block}
 #music .icon{width:19px;height:19px;fill:currentColor}
 #music.muted{color:rgba(255,255,255,.42)}
 /* [v2.55] 重播开场动画：排在「横屏/竖屏」与「音符」之间，同样 44px 一格。
-   图标用 assets/andone.svg 原文件（<img> 引入），尺寸与音符图标一致 19×19；
-   该文件内部是黑色填充，用 brightness(0) invert(1) 染成纯白，与另外两个按钮同色。 */
+   [v2.66] 图标改为内联 SVG（同音符图标），零请求、与页面同帧出现；颜色用 currentColor 继承这里的白。 */
 #replay{width:44px;display:grid;place-items:center;opacity:.82;color:#fff;transition:opacity .18s ease}
 #replay:active{opacity:1}
 /* 注意：这个 SVG 的画布里有 48% 的透明留白（图形只占 52%，实测 100×100 里墨迹 52×52）。
-   [v2.60] 盒子 38 → 36px：肉眼看到约 18.7px（36 × 52%），比音符图标（19px）略小一点。
-   直接给盒子尺寸，别用裁剪窗（裁剪窗比图形小会切掉星角，看着被挤）。 */
-#replay .icon{width:36px;height:36px;display:block;filter:brightness(0) invert(1)}
+   [v2.66] 图标已**内联**进 HTML（和音符图标一样，零网络请求、和页面同帧出现），
+   路径数据取自 assets/andone.svg，一字未改，只把 fill 从黑色改成 currentColor。
+   盒子 36px 时肉眼看到约 18.7px（36 × 52%），比音符图标（19px）略小一点。 */
+#replay .icon{width:36px;height:36px;display:block;color:#fff}
 /* [v2.10] 液态玻璃按钮（原生移植 React Bits GlassSurface 的 svg 路径）：
    backdrop-filter 挂 SVG 位移滤镜，边缘把背后的星云/雪花折进来、中心保持平静；
    sheen/rim 两层补斜向高光和亮边。位移图由下方 glassButtons() 按实际尺寸现生成。
@@ -320,10 +316,15 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
   <span class="gsheen"></span><span class="grim"></span>
   <div id="rotate" role="button" aria-label="横屏全屏"><span class="rlabel">横屏</span></div>
   <i class="dsep" aria-hidden="true"></i>
-  <!-- [v2.55] 重播开场：图标直接用用户给的 assets/andone.svg（原文件，未改一像素），
-       用 filter 染成白色以和另外两个按钮一致 -->
+  <!-- [v2.66] 重播开场：图标内联自 assets/andone.svg（路径一字未改，只把 fill 换成 currentColor），
+       和音符图标一样零请求 -->
   <div id="replay" role="button" aria-label="重播开场动画">
-    <img class="icon" src="assets/andone.svg" alt="" draggable="false">
+    <svg class="icon" viewBox="0 0 800 800" aria-hidden="true">
+      <g transform="translate(-259.717669,1091.274642) scale(0.183558,-0.183558)" fill="currentColor" stroke="none">
+      <path d="M4157 4882 c-17 -18 -40 -68 -63 -135 -52 -154 -63 -165 -239 -226 -106 -36 -145 -71 -145 -127 0 -69 16 -81 174 -138 52 -19 106 -42 121 -52 31 -20 65 -84 93 -176 38 -123 59 -148 125 -148 52 0 82 30 108 108 32 99 73 184 100 209 13 12 75 40 138 62 124 44 135 51 157 94 37 71 -11 123 -162 178 -141 50 -159 69 -208 216 -43 130 -70 163 -132 163 -31 0 -46 -6 -67 -28z"/>
+      <path d="M3200 4243 c-23 -22 -44 -70 -96 -213 -106 -296 -113 -305 -275 -364 -51 -19 -138 -51 -193 -71 -54 -20 -111 -42 -127 -51 -36 -18 -59 -62 -59 -110 0 -64 50 -100 221 -158 189 -65 276 -100 301 -123 30 -27 59 -90 128 -283 35 -96 70 -185 78 -198 45 -69 159 -66 196 6 15 29 61 152 120 315 40 112 71 159 124 186 20 10 124 49 231 87 203 72 243 96 254 150 8 43 -11 92 -46 117 -18 13 -111 52 -207 87 -212 76 -261 100 -294 143 -25 32 -60 121 -140 350 -45 127 -72 157 -142 157 -34 0 -50 -6 -74 -27z"/>
+      </g>
+    </svg>
   </div>
   <i class="dsep" aria-hidden="true"></i>
   <div id="music" role="button" aria-label="暂停背景音乐">
