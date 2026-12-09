@@ -455,7 +455,7 @@ const SPLIT_P = {
         同时中心右移，左缘**不会**因为变大而反压到字上；
      ③ 日期改到卡片下方 H*0.016 处用 top 基线画（见 drawFocusOverlay），不再压住卡片底边。
      只动横屏分栏这一档，桌面与竖屏不受影响。 */
-  land: { dolly: 0.44, ppan: 0.44, box: [0.47, 0.86], cx: 0.72, cy: 0.45, fx: 1.00 },
+  land: { dolly: 0.44, ppan: 0.44, box: [0.47, 0.86], cx: 0.68, cy: 0.45, fx: 1.00 },
   port: { dolly: 0.46, ppan: 0.44, box: [0.48, 0.72], cx: 0.72, cy: 0.50, fx: 0.50 }
 };
 function SPLITP(){ return SPLIT_P[LAND ? 'land' : 'port']; }   // 别叫 SP：那个名字早被精灵表占了（撞过一次花括号事故）
