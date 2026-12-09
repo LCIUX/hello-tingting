@@ -455,7 +455,7 @@ const SPLIT_P = {
         同时中心右移，左缘**不会**因为变大而反压到字上；
      ③ 日期改到卡片下方 H*0.016 处用 top 基线画（见 drawFocusOverlay），不再压住卡片底边。
      只动横屏分栏这一档，桌面与竖屏不受影响。 */
-  land: { dolly: 0.44, ppan: 0.44, box: [0.47, 0.86], cx: 0.735, cy: 0.45, fx: 1.00 },
+  land: { dolly: 0.44, ppan: 0.44, box: [0.47, 0.86], cx: 0.72, cy: 0.45, fx: 1.00 },
   port: { dolly: 0.46, ppan: 0.44, box: [0.48, 0.72], cx: 0.72, cy: 0.50, fx: 0.50 }
 };
 function SPLITP(){ return SPLIT_P[LAND ? 'land' : 'port']; }   // 别叫 SP：那个名字早被精灵表占了（撞过一次花括号事故）
@@ -1394,8 +1394,16 @@ function splitTextBand(){
 function splitBox(ar){
   const p = SPLITP(), E = 10;
   const wa = Math.min(W * p.box[0], H * p.box[1] * ar), ha = wa / ar;
-  let best = { x: W * p.cx, y: H * p.cy, w: wa, h: ha, a: wa * ha,
-               bw: p.box[0], bh: p.box[1], panX: 2 * p.cx - 1, panY: 1 - 2 * p.cy, dateAbove: false };
+  /* [v2.48] 竖直方向不再吃固定 cy：把"下方日期那条"先扣掉，卡片在剩下的空间里上下居中。
+     原来 cy=0.45 时，长图（h≈335）顶边只剩 8px、底下却留了 47px，
+     看着就是"被日期顶上去、贴着顶边"；现在上下留白相等，日期仍然在卡片外、不出屏。 */
+  const dateFs = Math.round(cl(W * 0.036, 12, 17));
+  const dateRow = Math.round(H * 0.016) + dateFs + Math.round(H * 0.02);
+  const haFit = Math.min(ha, H - dateRow);                       // 万一大到没地方放日期，先让卡片收一点
+  const waFit = haFit * ar;
+  const yc = Math.round((H - dateRow) / 2);                      // 可用区间的正中
+  let best = { x: W * p.cx, y: yc, w: waFit, h: haFit, a: waFit * haFit,
+               bw: p.box[0], bh: p.box[1], panX: 2 * p.cx - 1, panY: 1 - 2 * yc / H, dateAbove: false };
   const tb = splitTextBand(), gap = Math.round(H * 0.025) + 14;   // 14 = 日期那行字的位子
   for (const band of [[Math.round(H * 0.055), tb.t - gap], [tb.b + gap, H - Math.round(H * 0.06)]]){
     const hAv = band[1] - band[0];
@@ -1470,8 +1478,17 @@ function drawFocusOverlay(){
   const bx = photoFocusBox(focusAR());
   /* 交接期间照着 GL 那张的**当前**框画：它是从星位飞到落点的，越飞越近，
      mix 到 1 时和落点框自然重合。要是照着落点画，中途就会看见两张照片各走各路。 */
+  /* [v2.49] 定格不再硬切。原来 m≥0.995 时"跟 GL 框"直接换成"最终落点"：
+     GL 那张的收敛是指数尾巴，切的那一刻实测还差 11.8px，于是飞到位之后会**突然跳一下再冻住**，
+     就是用户说的"乍然卡在一个位置"。现在 0.93→1 之间把两者的框平滑插值，
+     残差摊进约半秒里吃掉。GL 那张在 m>0.9 时 alpha 已 <0.002，插值期间不会出现重影。 */
+  let fly = bx;
   const gr = GL.focusRect ? GL.focusRect() : null;
-  const fly = (gr && gr.w > 8 && m < 0.995) ? gr : bx;
+  if (gr && gr.w > 8){
+    const k = cl((m - 0.93) / 0.07, 0, 1), kk = k * k * (3 - 2 * k);
+    fly = { x: gr.x + (bx.x - gr.x) * kk, y: gr.y + (bx.y - gr.y) * kk,
+            w: gr.w + (bx.w - gr.w) * kk, h: gr.h + (bx.h - gr.h) * kk };
+  }
   const s = SPLIT ? 1 : (0.90 + 0.10 * m);              // 分栏不做放大回弹，直接落位
   const w = fly.w * s, h = fly.h * s, x = fly.x - w / 2, y = fly.y - h / 2;
   const rad = Math.min(w, h) * 0.055, A = 'source-over';
