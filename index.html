@@ -44,6 +44,8 @@ body{
 /* 标题/拼字/信纸：手写体（§10，子集化） */
 @font-face{font-family:"XMasTitle";src:url("assets/fonts/xmas-title.woff2") format("woff2");font-weight:400;font-display:block}
 @font-face{font-family:"XMasFlower";src:url("assets/fonts/xmas-flower.woff2") format("woff2");font-weight:600;font-display:swap}
+/* [v2.29] 大首字 T 专用（用户选定 Great Vibes）；fontsource latin 子集，42KB */
+@font-face{font-family:"GreatVibes";src:url("assets/fonts/great-vibes.woff2") format("woff2");font-weight:400;font-display:block}
 .flower{font-family:"XMasFlower",cursive}
 
 /* 全屏固定 canvas（星野/雪/树/粒子都在这一张上，§4 过渡丝滑点的实现基础） */
@@ -283,8 +285,8 @@ html.touch.landsc #wfocus img{max-width:min(94%,62vw);max-height:84vh}
 
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
-<script src="content.js?v=2.12.0"></script>
-<script src="assets/tree-gl.js?v=2.12.0"></script>
+<script src="content.js?v=2.13.0"></script>
+<script src="assets/tree-gl.js?v=2.13.0"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -2191,6 +2193,12 @@ function loadFonts(){
     try{
       const f2 = new FontFace('XMasFlower','url(assets/fonts/xmas-flower.woff2)');
       f2.load().then(ff=>document.fonts.add(ff)).catch(()=>{});
+    }catch(_){}
+    try{
+      /* [v2.29] 大首字 T 的专用字体（Great Vibes）：canvas 采样不会等 CSS 惰性加载，
+         必须并入 done 显式等它就绪，否则采样碰到 fallback 会画成 serif T */
+      const f3 = new FontFace('GreatVibes','url(assets/fonts/great-vibes.woff2)');
+      done.push(f3.load().then(ff=>document.fonts.add(ff)).catch(()=>{}));
     }catch(_){}
   }
   // Promise.race：先到者生效，超时 800ms 用系统字兜底采样（§5.1）

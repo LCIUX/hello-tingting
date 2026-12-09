@@ -46,7 +46,7 @@ window.XMAS = {
     font: '"XMasTitle", serif',
     slant: 10,           // [v2.24] 字形倾斜角（度，斜体感）；用户：斜的是字体本身，不是整块字面
     bigFirst: 1.4,       // [v2.25] 首行首字符放大倍数（花体首字母感）；用户：这个"T"要大一点
-    leadFont: ""         // [v2.28] 大首字单独字体（CSS font-family）；空=跟随 font。选定后填 '"字体名", serif'
+    leadFont: '"GreatVibes", serif'   // [v2.29] 大首字单独字体；用户从 12 款海选里选定 Great Vibes
   },
 
   /* ---- 星云里的照片（57 张，按时间排；第 1 张 = 第一张合照.jpg）----
