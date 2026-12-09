@@ -152,9 +152,11 @@ html.touch #dock .dsep{display:block}
 #replay{width:44px;display:grid;place-items:center;opacity:.82;color:#fff;transition:opacity .18s ease}
 #replay:active{opacity:1}
 /* 注意：这个 SVG 的画布里有 48% 的透明留白（图形只占 52%，实测 100×100 里墨迹 52×52）。
-   所以盒子给 40px 时，肉眼看到的双星约 21px——正好比音符图标（19px）略大。
-   如果按 19px 给，可见只有 10px，这就是"太小"的原因。 */
-#replay .icon{width:40px;height:40px;display:block;filter:brightness(0) invert(1)}
+   直接用 <img> 设 19px 的话，肉眼只有 10px，会显小。所以外面套一个 **19px 的裁剪窗**
+   （.rframe，和音符图标的 19px 一致），里面把 img 放到 37px——37×52% ≈ 19px，
+   图形正好填满这 19px，视觉尺寸与音符图标一致，文件本身一个像素没改。 */
+#replay .rframe{width:19px;height:19px;overflow:hidden;display:grid;place-items:center}
+#replay .icon{width:37px;height:37px;display:block;filter:brightness(0) invert(1)}
 /* [v2.10] 液态玻璃按钮（原生移植 React Bits GlassSurface 的 svg 路径）：
    backdrop-filter 挂 SVG 位移滤镜，边缘把背后的星云/雪花折进来、中心保持平静；
    sheen/rim 两层补斜向高光和亮边。位移图由下方 glassButtons() 按实际尺寸现生成。
@@ -316,7 +318,7 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
   <!-- [v2.55] 重播开场：图标直接用用户给的 assets/andone.svg（原文件，未改一像素），
        用 filter 染成白色以和另外两个按钮一致 -->
   <div id="replay" role="button" aria-label="重播开场动画">
-    <img class="icon" src="assets/andone.svg" alt="" draggable="false">
+    <span class="rframe"><img class="icon" src="assets/andone.svg" alt="" draggable="false"></span>
   </div>
   <i class="dsep" aria-hidden="true"></i>
   <div id="music" role="button" aria-label="暂停背景音乐">
