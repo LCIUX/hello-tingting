@@ -1225,7 +1225,9 @@ function smooth(x){ return x*x*(3-2*x); }
    实测 pxPerWorld ≈ H/22.2（dolly=0）；worldWidth 定的是 canvas 宽（最宽行+左右各半字），
    所以要 ch*(C+1)/pxPerWorld，写成 ch*C 会把字放大 (C+1)/C 倍。 */
 function letterFit(){
-  const availW = SPLIT ? (LAND ? 0.28 * W : 0.68 * W) : Math.min(0.25 * W, 560);
+  /* [v2.30] 整块字缩一点点（用户："所有文本的字号小一点点"）：版宽统一 ×0.93，
+     T 的字体/放大倍数不动；三种版式都走同一个系数好调 */
+  const availW = (SPLIT ? (LAND ? 0.28 * W : 0.68 * W) : Math.min(0.25 * W, 560)) * 0.93;
   const availH = SPLIT ? (LAND ? 0.74 * H : 0.62 * H) : 0.72 * H;
   const ls = MX.slice();
   let C = 1; for (const l of ls) if (l.length > C) C = l.length;
