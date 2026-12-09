@@ -232,9 +232,12 @@ html.rotl #corner{
 #wfocus img{display:block;max-width:min(88%,46vw);max-height:74vh;border-radius:14px;
   box-shadow:0 34px 90px -26px rgba(0,0,0,.9),0 0 0 1px rgba(255,222,164,.30)}
 /* [v2.17] 手机横屏：字带只占左边三成多，右边整幅可以让给照片。以前 46vw 封顶，
-   2.2:1 的图在 852 屏上只有 392×178，等于没放大；放宽到 62vw / 84vh（≈528×240）。 */
-html.touch.landsc #wfocus{left:34%}
-html.touch.landsc #wfocus img{max-width:min(94%,62vw);max-height:84vh}
+   2.2:1 的图在 852 屏上只有 392×178，等于没放大；放宽到 62vw / 84vh（≈528×240）。
+   [v2.31] 用户要"大很多很多"：横屏照片改成近全屏。上限别再走 vw/vh——CSS 旋转兜底
+   （html.rotl）时 vw/vh 量的还是物理竖屏视口，62vw 只剩 273px；改由 resize() 按
+   逻辑 W/H 写 --wf-maxw/--wf-maxh 像素值（真机原生横屏时 W/H 就是视口，同样正确）。 */
+html.touch.landsc #wfocus{left:0}
+html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-maxh,84vh)}
 #wfocus .cap{font:600 14px/1.2 "XMasFlower",-apple-system,"PingFang SC",sans-serif;letter-spacing:.08em;
   color:rgba(255,243,230,.74);text-shadow:0 1px 8px rgba(0,0,0,.6)}
 </style>
@@ -333,6 +336,10 @@ function resize(){
   else { document.body.style.width = ''; document.body.style.height = ''; }
   W = ROT.on ? h0 : w0;
   H = ROT.on ? w0 : h0;
+  /* [v2.31] 横屏放大图的尺寸上限（逻辑 px）：宽贴着屏、高留 56px 给日期 caption 和间距。
+     旋转兜底时 vw/vh 是物理竖屏口径，用这里算的像素值才对。 */
+  document.documentElement.style.setProperty('--wf-maxw', Math.round(W * 0.94) + 'px');
+  document.documentElement.style.setProperty('--wf-maxh', Math.max(120, Math.round(H - 56)) + 'px');
   document.documentElement.classList.toggle('touch', SPLIT);   // [v2.8] 手机端才显示横屏按钮
   cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
@@ -2111,7 +2118,9 @@ function wallTap(px, py){
   const [lx, ly] = toLocal(px, py);
   const onText = textHit(lx, ly);
   if (WALL.focus){
-    if (onText){ wallFocus(null); goStage(0); return; }
+    /* [v2.31] 手机横屏的放大图是近全屏的、会盖住字：这时点图上任意处只收起。
+       否则点在字框内会被当成"点字回树"，一碰大图就闪回树上。 */
+    if (onText && !(SPLIT && LAND)){ wallFocus(null); goStage(0); return; }
     wallFocus(null);
     return;
   }
