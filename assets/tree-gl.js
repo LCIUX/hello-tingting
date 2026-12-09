@@ -2070,10 +2070,23 @@ void main(){
        否则浏览器那份解码位图和 GPU 纹理会各存一份（同样的 2.6MB 翻两倍）。 */
     _photoLoad(rec) {
       if (rec.tex || rec.loading || rec.bad) return;
+      if (rec.retryAt && performance.now() < rec.retryAt) return;   // [v2.70] 退避等待中，先跳过
       rec.loading = true;
       const im = new Image();
-      im.onload = () => { rec.loading = false; this._photoTex(rec, im); };
-      im.onerror = () => { rec.loading = false; rec.bad = 1; if (console.warn) console.warn('[photo] 打不开：', rec.src); };
+      im.onload = () => { rec.loading = false; rec.retryAt = 0; rec.tries = 0; this._photoTex(rec, im); };
+      /* [v2.70] 以前一次失败就 rec.bad = 1，永久放弃——github.io 在国内经常"某一张连不上"，
+         表现就是"有时候照片缺几张，刷新才好"。改成退避重试 5 次（0.4s/0.8s/1.2s/1.6s），
+         仍然失败才真正放弃。 */
+      im.onerror = () => {
+        rec.loading = false;
+        rec.tries = (rec.tries || 0) + 1;
+        if (rec.tries >= 5) {
+          rec.bad = 1;
+          if (console.warn) console.warn('[photo] 连续 ' + rec.tries + ' 次打不开，放弃：', rec.src);
+          return;
+        }
+        rec.retryAt = performance.now() + 400 * rec.tries;
+      };
       im.src = rec.src;
     }
     /* billboard 在屏幕上的框：photoRects / pickPhoto / streamPhotos **共用这一份数学**，

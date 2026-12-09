@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta name="robots" content="noindex,nofollow">
@@ -350,8 +350,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.69"></script>
-<script src="assets/tree-gl.js?v=2.69"></script>
+<script src="content.js?v=2.70"></script>
+<script src="assets/tree-gl.js?v=2.70"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1482,11 +1482,18 @@ function photo2DFocusRect(rec){ return photoFocusBox((rec && rec.aspect) || 0.75
 const P2D_BUDGET = 16;                            // 同时在内存里的照片上限（解码位图也吃内存）
 function loadPhoto2D(rec){
   if (rec.ok || rec.loading) return;
+  if (rec.retryAt && performance.now() < rec.retryAt) return;   // [v2.70] 退避等待中
   rec.loading = true;
   const im = new Image();
-  im.onload = () => { rec.loading = false; rec.img = im; rec.ok = true;
+  im.onload = () => { rec.loading = false; rec.retryAt = 0; rec.tries = 0; rec.img = im; rec.ok = true;
                       rec.aspect = (im.naturalWidth || 3) / (im.naturalHeight || 4); };  // [v2.1] 横图不按 3:4 裁
-  im.onerror = () => { rec.loading = false; rec.offFrames = 1e6; };
+  /* [v2.70] 同 GL 路径：一次失败不再永久拉黑（原来写 offFrames = 1e6），改成退避重试 5 次 */
+  im.onerror = () => {
+    rec.loading = false;
+    rec.tries = (rec.tries || 0) + 1;
+    if (rec.tries >= 5) { rec.offFrames = 1e6; return; }
+    rec.retryAt = performance.now() + 400 * rec.tries;
+  };
   im.src = rec.src;
 }
 /* [v2.3] GL 在跑时，放大中的照片改由这一层画：#sky 是 2×DPR 的 2D 画布，把整张原图贴上去
@@ -2211,7 +2218,18 @@ function wallBuild(force){
          瓦片带进视野，lazy 要等"靠近视口"才去加载、async 又允许"先画底色再补图"——两者叠起来
          就是 .in 的 #0b0b12 底色先露出来（"一块突然黑了"）。改成一次全部加载 + 同步解码；
          同一批 URL 的 <img> 共用一份解码缓存，不会因为 copies 多就多解码几遍。 */
-      img.src = ph.src; img.alt = ''; img.decoding = 'sync'; img.draggable = false;
+      img.alt = ''; img.decoding = 'sync'; img.draggable = false;
+      /* [v2.70] 墙上的瓦片同样加退避重试：丢一张就是一块空心，且循环滚动时会一直空着。
+         重试带 r=N 后缀，避开浏览器对"失败过的那次请求"可能的重用。
+         注意 onerror 必须在 src 之前挂好。 */
+      img.onerror = () => {
+        const n = (img.dataset.tries | 0) + 1;
+        img.dataset.tries = n;
+        if (n > 4) return;
+        const sep = ph.src.indexOf('?') >= 0 ? '&' : '?';
+        setTimeout(() => { img.src = ph.src + sep + 'r=' + n; }, 400 * n);
+      };
+      img.src = ph.src;
       const sh = document.createElement('span');
       sh.className = 'sh';
       inEl.appendChild(img); inEl.appendChild(sh);
