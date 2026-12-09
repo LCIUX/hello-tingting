@@ -1481,7 +1481,12 @@ void main(){
          所以照片改成"按需流送"：只有当前屏幕内的（加上正在放大的那一张）才下载 + 上传纹理，
          离开屏幕 75 帧以上就释放。一屏本来就只看得见十来张，效果一样，内存封顶。 */
       this.photoMax = opts.photoMax || 96;
-      this.photoBudget = opts.photoBudget || 24;      // 常驻纹理硬上限（24 × 2.6MB ≈ 62MB + mips）
+      /* [v2.43] 预算 24 → 60：实测星云里同时有 **54 张**在屏上（自转时最多 57），
+         预算 24 时永远有 30 张拿不到纹理，随自转在"最近 24 张"里进进出出，
+         每秒约 1.4 次驱逐+重传，每次重传那张卡片就凭空闪一下——这就是"图片老是一闪一闪"的根因。
+         配合下面 700px 的纹理上限：60 × 0.89MB × 1.33(mips) ≈ 71MB，
+         仍低于原来 24 张全尺寸的 82MB，等于**内存更省、还不再闪**。 */
+      this.photoBudget = opts.photoBudget || 60;
       this.photoUp = 3; this.photoDown = 4;
       this.photoResident = 0; this.photoPending = 0;
       this.photoAspect = 0.75;            // 竖版照片；cover 裁切后框形不变
@@ -2053,7 +2058,7 @@ void main(){
           base: [Math.cos(a) * rr, yy, Math.sin(a) * rr],
           center: [Math.cos(a) * rr, yy, Math.sin(a) * rr],
           size: [this.photoW * sc, this.photoW * sc / this.photoAspect],
-          aspect: 0, uv: [1, 1, 0, 0], tex: null, alpha: 0, shade: 1,
+          aspect: 0, uv: [1, 1, 0, 0], tex: null, alpha: 0, fade: 0, shade: 1,
           loading: false, bad: 0, onScreen: false, depth: 1e9, offFrames: 0, i
         };
         this.photos.push(rec);                      // 注意：**这里不 new Image()**，交给 streamPhotos
@@ -2120,7 +2125,7 @@ void main(){
       for (const p of this.photos) { if (p.tex) res++; else if (p.loading) pen++; }
       this.photoResident = res; this.photoPending = pen;
     }
-    setPhotoBudget(n) { this.photoBudget = Math.max(4, Math.min(48, n | 0)); }
+    setPhotoBudget(n) { this.photoBudget = Math.max(4, Math.min(64, n | 0)); }
     _photoTex(rec, im) {
       const gl = this.gl;
       if (!gl || this.errors.length) return;
@@ -2131,11 +2136,25 @@ void main(){
          回到裸图直接上纹理：卡片形状 = 照片形状，uv 不用裁。 */
       rec.size[1] = 0;                                       // 交给 updatePhotos 按"固定高度"重算
       rec.uv = [1, 1, 0, 0];
+      /* [v2.43] 纹理按"够用就好"的尺寸上传：星河里一张卡片在屏上只有几十 px，
+         原图 1188×540 是十几倍超采样，白占显存——也就没法把 54 张全留在显存里，
+         于是不停驱逐/重传 = 用户看到的"一闪一闪"。放大态另有 #sky 高清层负责清晰度。 */
+      const MAXW = 700;
+      let src = im;
+      if (iw > MAXW) {
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = MAXW; cv.height = Math.max(2, Math.round(ih * MAXW / iw));
+          const g2 = cv.getContext('2d');
+          if (g2) { g2.drawImage(im, 0, 0, cv.width, cv.height); src = cv; }
+        } catch (_) { src = im; }
+      }
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);        // 不翻转会上下颠倒（踩过）
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      if (src !== im && src.width) { src.width = 0; src.height = 0; }   // 上传完就把画布放掉
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -2172,7 +2191,11 @@ void main(){
       this.focusMix += ((this.focus >= 0 ? 1 : 0) - this.focusMix) * (1 - Math.exp(-dt * 5.5));
       for (let i = 0; i < this.photos.length; i++) {
         const p = this.photos[i];
-        p.alpha = clamp(this.photoGate - 0.06, 0, 1) * (p.tex ? 0.8 : 0);   // 平时八分，放大的时候才给满
+        /* [v2.43] 纹理到位后淡入 0.18s，别再"啪"地蹦出来；丢纹理时也快速收掉。
+           这样即便偶发一次驱逐/重传，看到的也是柔和过渡而不是闪一下。 */
+        const wantF = p.tex ? 1 : 0;
+        p.fade += (wantF - p.fade) * (1 - Math.exp(-dt / (wantF ? 0.18 : 0.10)));
+        p.alpha = clamp(this.photoGate - 0.06, 0, 1) * p.fade * 0.8;   // 平时八分，放大的时候才给满
         const dim = 1 - 0.78 * this.focusMix;
         const ar = p.aspect || this.photoAspect;
         /* [v2.39] 尺寸规则从"面积守恒"改成"固定高度、宽度跟着照片比例走"。
@@ -2184,9 +2207,11 @@ void main(){
            两张竖图放大 11%（面积 +23%，它们本来就是细条，长一点才看得清）。
            [v2.42] 用户："这两张还是要更大"——竖图档 0.82 → 1.05（+28%，面积 +49%），
            横图档 0.70 不动。竖图比例固定，放大就只能变高，所以这两张会明显修长；
-           它们各自只出现一次，压到别的照片也不至于连成一片。 */
+           它们各自只出现一次，压到别的照片也不至于连成一片。
+           [v2.44] 用户："还是不够大，再大再大"——竖图档 1.05 → 1.55（再 +48%，高度是横图档的 2.2 倍），
+           横图档 0.70 仍然不动。竖图比例固定，继续放大只会更高更修长，这是照片本身的形状。 */
         const tK = cl((ar - 0.8) / 1.4, 0, 1);            // 0 = 竖图档，1 = 2.2:1 横图档
-        const kH = 1.05 - 0.35 * tK;
+        const kH = 1.55 - 0.85 * tK;
         const w0 = this.photoW * p.sc * (1 - 0.14 * this.focusMix);
         let ch = w0 * kH, cw = ch * ar;
         /* 放大：**必须按屏幕算**，不能把缩略图尺寸乘个系数——
