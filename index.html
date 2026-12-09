@@ -1710,7 +1710,8 @@ let retryId = 0;
 function stopRetry(){ if (retryId){ clearInterval(retryId); retryId = 0; } }
 function armRetry(){
   if (retryId) return;
-  retryId = setInterval(()=>{ if (!document.hidden) attemptPlay(false); }, 300);   // [v2.24] 0.3s 自动重试
+  /* [v2.33] 只在真的停着时才轮询：静音兜底播放中再 play() 是空转，解静音只能靠手势 */
+  retryId = setInterval(()=>{ if (!document.hidden && audio.el.paused) attemptPlay(false); }, 300);
 }
 function attemptPlay(fromGesture){
   const a = audio.el;
@@ -1732,11 +1733,15 @@ function gestureKick(e){
   const ua = navigator.userActivation;
   if (ua && !ua.isActive) return;               // 滚轮 / 滑动末端不算激活，别乱解静音
   if (isAudible(a)) { stopRetry(); return; }
-  if (!a.paused){ a.muted = false; setMusicUI(true); stopRetry(); return; }  // 静音兜底在走 → 就地出声
+  if (!a.paused){ a.muted = false; playCatch(); setMusicUI(true); stopRetry(); return; }  // 静音兜底在走 → 就地出声（iOS 需同栈再 play 一次）
   attemptPlay(true);
 }
+let gestureArmed = false;
 function armGestureUnlock(){
-  ['pointerdown','touchend','keydown','click'].forEach(tp =>
+  if (gestureArmed) return; gestureArmed = true;
+  /* [v2.33] 多挂几种手势：老 Safari 没有 navigator.userActivation，靠 touchstart/mousedown 兜底
+     （有 userActivation 的新浏览器里这两种不是激活事件，会被 gestureKick 的门禁挡掉，不会误触发） */
+  ['pointerdown','pointerup','touchend','touchstart','mousedown','keydown','click'].forEach(tp =>
     addEventListener(tp, gestureKick, { passive:true, capture:true }));
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden && audio.want) attemptPlay(false); });
   addEventListener('pageshow', ()=>{ if (audio.want) attemptPlay(false); });
@@ -1764,13 +1769,43 @@ function tryAutoplay(){
   a.src = X.audio?.src || 'assets/audio/bgm.mp3';
   a.loop = false; a.preload = 'auto'; a.playsInline = true; a.setAttribute('playsinline','');
   a.volume = X.audio?.volume ?? 0.5;
+  /* [v2.33] 必须挂进 DOM：微信 X5 / iOS WKWebView 里游离的 Audio 对象常常不出声，
+     官方示例也都是拿页面里的 <audio> 去 play */
+  a.id = 'bgm';
+  a.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-2px;bottom:0';
+  document.body.appendChild(a);
   a.addEventListener('ended', ()=>{ fadeTo(0, ()=>{ a.currentTime=0; if (audio.want) attemptPlay(false); fadeTo(X.audio?.volume??0.5); }); });
   /* UI 只在真的出声时算"开"：静音兜底期间图标保持灰色，单击/首次手势才转白 */
   a.addEventListener('play', ()=> setMusicUI(!a.muted));
   a.addEventListener('pause', ()=> setMusicUI(false));
   a.addEventListener('canplay', ()=>{ if (audio.want) attemptPlay(false); });
+  a.addEventListener('loadeddata', ()=>{ if (audio.want) attemptPlay(false); });
+  armGestureUnlock();                         // [v2.33] 立刻挂手势：别等字体加载完（此前最多漏 900ms 内的第一下）
   tryAutoplay();                              // [v2.22] 进站即播：有声优先，静音兜底
+  armWeixinAutoplay();                        // [v2.33] 微信内走桥接，可无手势直接出声
 })();
+/* [v2.33] 微信内置浏览器：WeixinJSBridge 就绪后 play() 不被自动播放策略拦（iOS/安卓微信都吃这条，
+   这也是"微信 H5 免手势放 BGM"的通行做法）。它只是**多条通道之一**，不替代前面的手势补放与静音兜底。 */
+function armWeixinAutoplay(){
+  const kick = ()=>{
+    if (!audio.want) return;
+    const a = audio.el;
+    a.muted = false;                                  // 桥接就绪时不需静音，直接按有声试
+    playCatch().then(ok=>{
+      if (ok){ setMusicUI(true); stopRetry(); return; }
+      if (!a.paused) return;                          // 静音兜底已在走，别打断它
+      a.muted = true; playCatch();                    // 兜底：无声通道也要让歌往前走
+    });
+  };
+  if (window.WeixinJSBridge) { kick(); return; }
+  document.addEventListener('WeixinJSBridgeReady', kick, false);
+  /* 安卓 X5 偶发不派发 WeixinJSBridgeReady：用 getNetworkType 空调用把它叫醒，再补一次 */
+  if (/MicroMessenger/i.test(navigator.userAgent)){
+    const poke = ()=>{ try{ window.WeixinJSBridge && WeixinJSBridge.invoke('getNetworkType', {}, kick); }catch(_){} };
+    setTimeout(poke, 0);
+    setTimeout(kick, 300); setTimeout(kick, 1200); setTimeout(kick, 2500);
+  }
+}
 function fadeTo(v, cb){
   const a = audio.el; let cur = a.volume, step = (v-cur)/12;
   clearInterval(a.__fx);
@@ -1941,6 +1976,7 @@ const WALL = {
   built:false, wallW:0, wallH:0, gap:16, tileH:0, unit:0, colW:0, columns:0,
   tracks:[], tileEls:[], copyH:[], offsets:[], vels:[], base:[],
   hoverCol:-1, active:null, tpx:0, tpy:0, px:0, py:0,
+  tilt:2,                         // [v2.33] 整面墙在屏幕平面内顺时针倾斜的角度（deg，正=顺时针）
   focus:null                      // [v2.11] 正在放大的那张（瓦片元素），null = 没放大
 };
 function wallBuild(force){
@@ -2171,8 +2207,11 @@ function wallTick(dt){
     WALL.px += (WALL.tpx - WALL.px) * damp;
     WALL.py += (WALL.tpy - WALL.py) * damp;
     /* [v2.19] 基准倾角从 rotateX 14° / rotateY -12° 收到 2°；1.18 放大与后推 120px 一起去掉——
-       列宽已按屏幕带宽精确等分，再放大/转狠一点都会把最右一列甩出屏幕。 */
-    plane.style.transform = 'translate(-50%,-50%) ' +
+       列宽已按屏幕带宽精确等分，再放大/转狠一点都会把最右一列甩出屏幕。
+       [v2.33] 整面墙再顺时针倾斜 2°（rotate 正角 = 顺时针）：放在 translate 之后、3D 倾角之前，
+       这 2° 是屏幕平面内的真实角度，不被 rotateX/Y 的前缩吃掉。命中判定走 wallPick 读
+       getComputedStyle 的完整矩阵，这条 rotate 会被 DOMMatrix 一并解析，不用另改。 */
+    plane.style.transform = 'translate(-50%,-50%) rotate(' + WALL.tilt + 'deg) ' +
       'rotateX(' + (2 + WALL.py) + 'deg) rotateY(' + (2 + WALL.px) + 'deg)';
   }
   if (!vis) return;
