@@ -137,12 +137,21 @@ html.touch #dock{ top:max(calc(var(--sa-t) + 2px), 8px); }
    而 landsc 类是按逻辑宽高判的（SPLIT && LAND），真横屏和兜底两种都能盖到。 */
 html.touch.landsc #dock{ top:max(calc(var(--sa-t) - 6px), 6px); }
 /* [v2.8] 横屏按钮（手机端专属）：点一下进全屏 + 锁横屏；锁不住的机型走 CSS 旋转兜底。 */
+/* [v2.76] 横屏键从「横屏/竖屏」文字改成图标：内联自 assets/mode.svg（路径一字未改，
+   只把 fill 换成 currentColor）。与重播/音符两个图标按钮对齐：44px 一格、图标盒 36px
+   （这个 SVG 图形同样只占画布 52%，可见约 18.7px，和另外两个一致）。
+   横屏状态下图标转 90°，作为"当前是横屏"的方向提示，替代原来靠文案表达的状态。 */
 #rotate{
-  display:none;align-items:center;padding:0 16px;
-  font-size:13px;letter-spacing:.10em;opacity:.8
+  display:none;align-items:center;justify-content:center;width:44px;
+  opacity:.8;transition:opacity .18s ease
 }
 html.touch #rotate{display:flex}
 #rotate:active{opacity:1}
+#rotate .icon{
+  width:36px;height:36px;display:block;color:#fff;
+  transition:transform .38s cubic-bezier(.4,0,.2,1)
+}
+#rotate.land .icon{transform:rotate(90deg)}
 #dock .dsep{
   display:none;width:1px;margin:11px 0;pointer-events:none;
   background:linear-gradient(180deg,transparent,rgba(255,255,255,.30) 24%,rgba(255,255,255,.30) 76%,transparent)
@@ -320,7 +329,13 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
     </filter>
   </defs></svg>
   <span class="gsheen"></span><span class="grim"></span>
-  <div id="rotate" role="button" aria-label="横屏全屏"><span class="rlabel">横屏</span></div>
+  <div id="rotate" role="button" aria-label="横屏全屏"><svg class="icon" viewBox="0 0 800 800" aria-hidden="true">
+      <g transform="translate(-256.890058,1081.184030) scale(0.171799,-0.171799)" fill="currentColor" stroke="none">
+      <path d="M2709 5157 c-24 -13 -57 -43 -74 -66 l-30 -43 -3 -825 c-2 -791 -2 -826 17 -867 10 -24 36 -56 57 -72 34 -26 44 -29 118 -29 l81 0 3 35 c4 44 -17 60 -78 60 -37 0 -51 5 -71 26 l-24 26 -3 805 -2 805 34 34 34 34 501 0 c541 0 543 0 573 -53 10 -16 14 -115 18 -377 l5 -355 27 -9 c22 -8 32 -6 48 9 21 19 21 25 18 380 -3 390 -2 380 -62 443 -59 63 -46 62 -621 62 l-522 0 -44 -23z"/>
+      <path d="M4266 4997 c-23 -34 -11 -58 51 -102 74 -53 192 -171 247 -248 48 -67 156 -251 156 -265 0 -16 41 -52 60 -52 11 0 27 11 36 26 17 24 16 28 -30 119 -98 194 -208 337 -354 458 -114 95 -140 105 -166 64z"/>
+      <path d="M3195 4089 c-40 -11 -93 -64 -116 -114 -17 -37 -19 -77 -19 -550 0 -474 2 -513 19 -550 22 -48 60 -87 105 -109 30 -14 126 -16 868 -16 l834 0 44 23 c66 34 100 82 109 158 5 35 8 278 7 539 -2 464 -2 476 -23 515 -26 50 -58 80 -105 100 -33 13 -139 15 -865 14 -455 0 -842 -5 -858 -10z m1711 -123 l34 -34 0 -509 c-1 -540 1 -521 -50 -556 -23 -16 -88 -17 -835 -17 -785 0 -811 1 -842 20 -21 12 -36 32 -43 57 -8 26 -10 190 -8 526 l3 489 33 29 32 29 821 0 821 0 34 -34z"/>
+      </g>
+    </svg></div>
   <i class="dsep" aria-hidden="true"></i>
   <!-- [v2.66] 重播开场：图标内联自 assets/andone.svg（路径一字未改，只把 fill 换成 currentColor），
        和音符图标一样零请求 -->
@@ -350,8 +365,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.75"></script>
-<script src="assets/tree-gl.js?v=2.75"></script>
+<script src="content.js?v=2.76"></script>
+<script src="assets/tree-gl.js?v=2.76"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -2007,9 +2022,13 @@ function isLandscape(){
 function syncRotBtn(){
   const b = $('#rotate'); if (!b) return;
   const back = ROT.on || ROT.land;
-  const label = b.querySelector('.rlabel') || b;   // [v2.10] 只换文字，别把玻璃装饰层一起 textContent 清掉
-  label.textContent = back ? '竖屏' : '横屏';
+  const label = b.querySelector('.rlabel');
+  /* [v2.76] 按钮已经改成图标，没有 .rlabel 了；这段保留只为兼容（_不要_退化成 b.textContent，
+     否则会把内联的 svg 整个清掉）。状态改用 .land 类表达：图标转 90°。 */
+  if (label) label.textContent = back ? '竖屏' : '横屏';
+  b.classList.toggle('land', back);
   b.setAttribute('aria-label', back ? '切回竖屏' : '横屏全屏');
+  b.title = back ? '切回竖屏' : '横屏全屏';
 }
 function waitLand(ms){
   return new Promise(res=>{
