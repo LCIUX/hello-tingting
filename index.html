@@ -350,8 +350,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.72"></script>
-<script src="assets/tree-gl.js?v=2.72"></script>
+<script src="content.js?v=2.73"></script>
+<script src="assets/tree-gl.js?v=2.73"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1898,7 +1898,7 @@ function tryAutoplay(){
 }
 (function initAudio(){
   const a = audio.el;
-  a.src = X.audio?.src || 'assets/audio/bgm.mp3';
+  a.src = X.audio?.src || 'assets/audio/changan-v2.mp3';   // [v2.73] 兜底改成实际在用的曲子（bgm.mp3 那个占位音已删）
   a.loop = false;
   /* [v2.72] 音频改**流式**：原来 preload='auto' 会在页面一打开就把整首 4.87MB 拉下来，
      和照片抢同一条带宽（实测 12 秒内已缓冲 164/249 秒 ≈ 3.2MB，而照片到 9.7 秒才下完）。
@@ -2487,8 +2487,14 @@ loadFonts().then(ok=>{
     if (grow) goGrow(); else goDirect();      // ← 打开就是这张画面（grow 时先长出来）
     armGestureUnlock();
     if (MODE.hold) { prepareText(); preparePhotos(); }
-    /* 采样文字要上传 3MB attribute、照片要建纹理：都推到开场播完之后，别在生长动画里卡一下 */
-    else { setTimeout(() => { prepareText(); preparePhotos(); }, grow ? GROW_MS + 400 : 1400); }
+    else {
+      /* [v2.73] 照片**提前到开场期**就装：原来要等生长动画播完（GROW_MS+400 ≈ 4.6 秒）才开始，
+         于是照片请求到第 7 秒才发出、照片海要 9 秒多才齐。现在开场一开始就装，下载和树生长并行
+         （实测照片请求从 ~7s 提前到 ~1s）。代价是开场那几秒多几次纹理上传，可能略微掉帧。
+         文字采样仍然推迟——它要上传 3MB attribute，那个才是真容易卡的一步。 */
+      setTimeout(() => { preparePhotos(); }, 120);
+      setTimeout(() => { prepareText(); }, grow ? GROW_MS + 400 : 1400);
+    }
     const st = Q.get('stage');
     if (st) runStageDebug(st);           // 仍然允许 ?stage=word 之类单独调试某一幕
     return;
