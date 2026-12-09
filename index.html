@@ -317,8 +317,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.50"></script>
-<script src="assets/tree-gl.js?v=2.50"></script>
+<script src="content.js?v=2.53"></script>
+<script src="assets/tree-gl.js?v=2.53"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1497,7 +1497,11 @@ function drawFocusOverlay(){
             w: gr.w + (bx.w - gr.w) * kk, h: gr.h + (bx.h - gr.h) * kk };
   }
   const s = SPLIT ? 1 : (0.90 + 0.10 * m);              // 分栏不做放大回弹，直接落位
-  const w = fly.w * s, h = fly.h * s, x = fly.x - w / 2, y = fly.y - h / 2;
+  /* [v2.53] 画出来的框对齐到整像素。收尾阶段框的变化只剩 0.1px 级，但 canvas 每帧都会
+     按新的尺寸重新采样这张照片——缩放相位一变，画面就会"蠕动/发毛"，看着就是一点点卡顿感。
+     取整之后相位稳定，最后一小段完全静止；飞行段 1px 的量化在 60fps 下看不出来。 */
+  const w = Math.round(fly.w * s), h = Math.round(fly.h * s);
+  const x = Math.round(fly.x - w / 2), y = Math.round(fly.y - h / 2);
   const rad = Math.min(w, h) * 0.055, A = 'source-over';
   /* [v2.40] 撤掉 v2.39 的拍立得卡纸，放大态回到原来的样子：
      深色卡片 + 整张 contain 进去 + 一圈暖金细边。 */
