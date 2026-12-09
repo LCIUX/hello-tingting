@@ -276,7 +276,7 @@ html.touch.landsc #wfocus img{max-width:min(94%,62vw);max-height:84vh}
 
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
-<script src="content.js?v=2.6.1"></script>
+<script src="content.js?v=2.7.0"></script>
 <script src="assets/tree-gl.js?v=2.7.0"></script>
 <script>
 "use strict";
@@ -997,7 +997,6 @@ function loop(now){
   if (!GL) drawPhotos2D(t, dt);                    // [v2.1] 2D 降级：照片排在粒子前面
   drawPool(t, dt);
   if (ONLY !== 'word' && !GL) drawSnow(t, dt);
-  drawWord2D();                              // [v2.18] 字凝成后叠矢量字（比粒子锐利），放大的照片仍压它上面
   drawFocusOverlay();                        // v2.3：放大那张走 #sky 高清层，压在所有粒子之上
   /* 调试快照（CHECKLIST 1.8 / DESIGN §18 第 9 行让你抄的就是这一串）。
      注意：**targets 为空时也必须输出 state**——"名字卡死"的现场恰恰是 targets=0，
@@ -1239,72 +1238,10 @@ function applyText(){
                        maxPts:f.budget });
     } catch(err){ if (console.warn) console.warn('[morph] 文字目标准备失败：', err && err.message); } }
   else { word2D = sampleLines(letterFit().ls); }             // 2D 降级用同一份折行结果、自己的拼字机器
-  prepareWord2D();                                          // [v2.18] 字面层跟着重排
 }
-/* [v2.18] 清晰字面层。字在粒子通路里只有 ch≈18–38px 高，点阵无论怎么加密都有颗粒感
-   （36000 点 = 白条，4000 点 = 灰点），"边界清楚"只能靠矢量字：字凝成后由 #sky 2D 层
-   叠一层与粒子同一版式的字——相同的栅格布局（per px 字号、行距 1.5、中线在 per*0.95），
-   逐帧按 screenOfText 的墨迹投影框对齐。
-   [v2.20] 用户不要双层字：交叉淡入完成后粒子字亮度归零（port_tree.py 里 u_textWord 的
-   mix 目标 0.9→0.0），稳态只剩这一层矢量字，不再有叠影/描边差。
-   WORD2D 缓存墨迹包围盒（画布像素），布局只依赖文本+字体，和屏宽无关，换字体才重建。 */
-const WORD2D = { key:'', W:0, H:0, per:0, inkX0:0, inkY0:0, inkW:1, inkH:1 };
-function prepareWord2D(){
-  const per = MOPT.charPx || 150, font = MOPT.font || '"XMasTitle", serif';
-  const key = MX.join('\u0001') + '|' + per + '|' + font + '|' + (wordFontReady ? 1 : 0);
-  if (WORD2D.key === key) return;
-  try {
-    const c = document.createElement('canvas'), g = c.getContext('2d');
-    g.font = '400 ' + per + 'px ' + font;
-    const W = Math.max(1, Math.ceil(Math.max.apply(null, MX.map(l => g.measureText(l).width))) + per);
-    const H = Math.ceil(per * 1.5 * MX.length + per * 0.4);
-    c.width = W; c.height = H;
-    const g2 = c.getContext('2d');
-    g2.font = '400 ' + per + 'px ' + font;
-    g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillStyle = '#fff';
-    MX.forEach((l, i) => g2.fillText(l, W / 2, per * 0.95 + i * per * 1.5));
-    const d = g2.getImageData(0, 0, W, H).data;
-    let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
-    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2)
-      if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    if (x1 < 0) return;
-    WORD2D.key = key; WORD2D.W = W; WORD2D.H = H; WORD2D.per = per;
-    WORD2D.inkX0 = x0; WORD2D.inkY0 = y0; WORD2D.inkW = x1 - x0 + 2; WORD2D.inkH = y1 - y0 + 2;
-  } catch(err){ if (console.warn) console.warn('[word2d] 字面准备失败：', err && err.message); }
-}
-function drawWord2D(){
-  if (!GL || MODE.gl < 0.5) return;
-  const tAmt = GL.textAmount || 0;
-  const tw = Math.abs(Math.sin(MODE.phase * Math.PI));      // 粒子平面在拼字途中会扭，扭着时不叠
-  let a = cl((tAmt - 0.96) / 0.04, 0, 1) * cl(1 - tw / 0.12, 0, 1) * cl(MODE.gl, 0, 1);
-  /* [v2.20] 粒子字随 a 一起退场（u_textWord），所以必须"画得出矢量字才让它退"：
-     字面没备好 / 投影框拿不到时 a 归零，粒子保持原亮度，不能两头落空一个字都没有。 */
-  let box = null, kx = 0, ky = 0, px = 0;
-  if (a > 0.01){
-    prepareWord2D();
-    if (WORD2D.key) box = GL.screenOfText();
-    if (box){
-      kx = (box.r - box.l) / WORD2D.inkW; ky = (box.b - box.t) / WORD2D.inkH;
-      px = WORD2D.per * ky;
-    }
-    if (!box || !(kx > 0) || !(ky > 0) || !(px >= 8)) a = 0;
-  }
-  if (GL.setWord2D) GL.setWord2D(a);                        // 粒子字亮度同步：a=1 时彻底让位，只留矢量字
-  if (a <= 0.01) return;
-  ctx.save();
-  ctx.globalAlpha = a;
-  ctx.font = '400 ' + px.toFixed(2) + 'px ' + (MOPT.font || '"XMasTitle", serif');
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgb(255,251,243)';
-  ctx.shadowColor = 'rgba(255,238,210,' + (0.5 * a).toFixed(2) + ')';
-  ctx.shadowBlur = Math.max(3, px * 0.28);
-  const sx = box.l - WORD2D.inkX0 * kx, sy = box.t - WORD2D.inkY0 * ky;
-  for (let i = 0; i < MX.length; i++) {
-    const line = MX[i]; if (!line.trim()) continue;
-    ctx.fillText(line, sx + (WORD2D.W / 2) * kx, sy + (WORD2D.per * 0.95 + i * WORD2D.per * 1.5) * ky);
-  }
-  ctx.restore();
-}
+/* [v2.21] 矢量字面层（v2.18 的 #sky 叠字）整个摘除：用户明确"不要采用这个字体，要采用粒子的"，
+   字恢复为纯粒子成形（v2.18 的平顶圆盘+统一小点径仍保留，粒子字本身是清晰的）。
+   port_tree.py 里的 u_textWord 补丁留在着色器里但不调用 setWord2D，接管量恒 0。 */
 /* 文字目标只算一次（要扫 25 万粒子 + 栅格化字体），首次按下前在空闲里预热 */
 function prepareText(){
   if (MODE.ready) return;
