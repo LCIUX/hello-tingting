@@ -226,6 +226,12 @@ html.rotl #corner{
   left:calc(var(--sa-l) + 18px);right:auto;width:max-content;transform:none;
   top:calc(var(--sa-t) + 10px);font-size:clamp(26px,10vh,47px)
 }
+/* [v2.80] 手机横屏单独一档字号。47px 在 844×390 的横屏里占了 12.1% 的屏高
+   （竖屏 39px 只占 4.6%），视觉上重得离谱。改成按屏高算：844×390 下约 34px，
+   占比降到 8.7%；平板上限 40px。桌面不受影响（这条只压 touch + landsc）。 */
+html.touch.landsc #corner{
+  font-size:clamp(20px,8.8vh,40px)
+}
 /* [v2.9] 文字模式照片墙（右 3/5）：原生移植 React Bits DriftWall ——
    列竖直漂移（相邻列反向）、透视倾斜、指针视差、悬停浮起去暗、边缘溶入背景。
    [v2.11] 容器不再 left:40% 一刀切：它铺满全屏，平面中心放在 62%，越到文字区的那几列
@@ -366,8 +372,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.79"></script>
-<script src="assets/tree-gl.js?v=2.79"></script>
+<script src="content.js?v=2.80"></script>
+<script src="assets/tree-gl.js?v=2.80"></script>
 <script>
 "use strict";
 /* ===========================================================================
