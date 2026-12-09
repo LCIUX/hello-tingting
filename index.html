@@ -1145,17 +1145,32 @@ const Q_PPHOTO = Q0('ppan') !== null ? cl(parseFloat(Q.get('ppan'))||0, -1, 1) :
 const PH_NEB = 0.42;                     // scatter/text 的分界相位：前 42% 树→星云，后 58% 星云→字
                                          // （v2.14 起它只是动画分界，不再是某一页的落点）
 const MODE = { want:'tree', stage:0, phase:0, gl:0, ready:false, t0:0, hold: Q0('morph') !== null,
-               pan:0, wall:0 };               // v2.4：pan 0 = 居中（竖屏），1 = 文字靠左 / 照片靠右；v2.9：wall 0→1 = 桌面照片墙出场
+               pan:0, wall:0, ret:null };     // v2.4：pan 0 = 居中（竖屏），1 = 文字靠左 / 照片靠右；v2.9：wall 0→1 = 桌面照片墙出场
                                            // v2.11：stage 0 = 树，1 = 星云照片海，2 = 文字 + 照片墙
                                            // [v2.14] 1 = 照片海 + 居中字；2 = 字靠左 + 墙（手机竖屏到不了 2）
+                                           // [v2.34] ret = 回树缓动进度 {t, from}，只在 2→0 时用
+/* [v2.34] 回树缓动指数。1 = 线性（旧行为）；>1 = 开头更快、越接近树越慢。
+   旧行为下 phase 1→0.42 要 0.99s、0.42→0 只要 0.71s：前 1 秒几乎没动静，最后 0.7 秒
+   猛地收成一棵树——这正是"点字回树那种特别怪"的来源。1.6 让文字立刻开始化开，
+   而收树那一段拿到约 1.0s 并带减速尾巴，落定是缓收而不是顿收。 */
+const RET_POW = 1.6;
 if (MODE.hold){ MODE.stage = 2; MODE.want = 'text'; }   // ?morph=0~1：把相位钉死在某一帧，截图取证专用
 function morphTick(dt){
   if (MODE.hold) MODE.phase = cl(parseFloat(MORPH_FIX) || 0, 0, 1);
   else {
     const target = MODE.stage === 0 ? 0 : 1;   // [v2.14] 第二页就把字凝出来（居中）；第三页只换机位与墙
-    const step = dt / (MOPT.seconds || 1.7);
-    if (MODE.phase < target) MODE.phase = Math.min(target, MODE.phase + step);
-    else if (MODE.phase > target) MODE.phase = Math.max(target, MODE.phase - step);
+    const dur = MOPT.seconds || 1.7;
+    if (MODE.phase > target){
+      /* [v2.34] 回树（最后一页点字）走缓动斜坡，不再和去程共用线性斜坡 */
+      if (!MODE.ret) MODE.ret = { t:0, from:MODE.phase };
+      MODE.ret.t = Math.min(1, MODE.ret.t + dt / dur);
+      const k = 1 - MODE.ret.t;
+      MODE.phase = target + (MODE.ret.from - target) * Math.pow(k, RET_POW);
+      if (MODE.ret.t >= 1){ MODE.phase = target; MODE.ret = null; }
+    } else {
+      MODE.ret = null;                          // 去程（或被中途打断改去别的段）一律线性，别带着旧进度
+      if (MODE.phase < target) MODE.phase = Math.min(target, MODE.phase + dt / dur);
+    }
   }
   const sc = cl(MODE.phase / PH_NEB, 0, 1);                        // 前 42%：树 → 星云
   const tx = cl((MODE.phase - PH_NEB) / (1 - PH_NEB), 0, 1);      // 后 58%：星云 → 字
@@ -1181,8 +1196,17 @@ function morphTick(dt){
   const wallP = smooth(cl(MODE.wall, 0, 1));
   if (MODE.wall > 0.02) wallBuild();                    // 第一次真正要用时才建 DOM、装图
   const wallEl = document.getElementById('wall');
-  if (wallEl){ wallEl.classList.toggle('on', MODE.wall > 0.02);
-               wallEl.classList.toggle('band', !(SPLIT && !LAND)); }  // [v2.16] 有字带的两种屏：墙右移+遮罩右移（竖屏没墙）
+  if (wallEl){
+    wallEl.classList.toggle('on', MODE.wall > 0.02);
+    wallEl.classList.toggle('band', !(SPLIT && !LAND));  // [v2.16] 有字带的两种屏：墙右移+遮罩右移（竖屏没墙）
+    /* [v2.34] 墙的透明度逐帧跟着 wallP 走，别再只靠 .on 这个 0/1 类：
+       以前 MODE.wall 掉到 0.02 以下才摘类，于是"点字回树"时**墙会整块全亮地杵在原地约 1.3s**，
+       把背后正在收敛成树的粒子全挡住，最后再"啪"一下淡出——过渡因此断成两截、看着特别怪。
+       内联 opacity 优先于 #wall.on{opacity:1}；同时把 CSS 的 .7s 过渡关掉，免得再叠一层滞后。
+       这样墙的淡出、机位回正（dolly=0.62*wallP）、星云照片门（1-wallP）三件事共用同一条曲线。 */
+    wallEl.style.transition = 'none';
+    wallEl.style.opacity = String(wallP);
+  }
   /* 墙出场时星云里的浮动照片退场：它们的角色由墙接棒，留着只会盖住左边新挪过去的字
      （实测 dolly 0.6 时一张贴近镜头的大卡片正好压在字上，字直接看不见了）。 */
   if (GL) GL.setPhotoGate(cl((sc - 0.35) / 0.5, 0, 1) * (1 - wallP));   // [v2.1] 照片在星云散开三四成后才浮出来
