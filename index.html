@@ -119,9 +119,9 @@ body{
 #dock{
   position:fixed;z-index:7;right:calc(var(--sa-r) + 6px);top:calc(var(--sa-t) + 6px);
   height:44px;display:flex;align-items:stretch;border-radius:22px;
-  /* [v2.58] 两端圆弧区各留 8px 空隙（用户：两个圆弧那一块离按钮太近，想拉长一点）。
-     用内边距而不是改按钮宽度：分隔线、图标间距都不受影响，胶囊总宽 151→167。 */
-  padding:0 8px;
+  /* [v2.61] 两端圆弧区各留 6px 空隙（v2.58 是 8px，用户要再收 2px）。
+     用内边距而不是改按钮宽度：分隔线、图标间距都不受影响，胶囊总宽 151→163。 */
+  padding:0 6px;
   color:var(--ink);cursor:pointer
 }
 /* [v2.37] 手机端这条胶囊的位置：原始 18px 用户嫌偏下，v2.36 上移 8px 到 10px 又嫌偏高，
