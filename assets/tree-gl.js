@@ -2126,46 +2126,16 @@ void main(){
       if (!gl || this.errors.length) return;
       const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
       if (!iw || !ih) return;
-      const imgA = iw / ih;
-      /* [v2.39] 拍立得相框：照片不再裸贴，而是画进一张米白卡纸里——左右和上边窄、
-         下边留宽（经典一次性成像的观感）。**相框在 CPU 侧烘进纹理**，不是对着色器做手脚：
-         这样"卡片形状"天然等于"相框形状"，photoRects / pickPhoto / 放大那套矩阵全都不用改。
-         侧面效果是横竖图在星河里变成同一族大小（此前 2.2:1 的横图被面积守恒算成又宽又薄的条）。 */
-      const side = Math.max(2, Math.round(iw * 0.045));      // 左右边
-      const top  = side;                                     // 上边
-      const bot  = Math.max(4, Math.round(iw * 0.16));       // 下边留宽（拍立得那圈白）
-      const fw = iw + side * 2, fh = ih + top + bot;
-      /* 相框会把画布面积撑大 ~1.6 倍；**纹理总像素压回原图水平**再上传，
-         否则显存跟着涨 60%（这套流送逻辑本来就是被 190MB 峰值逼出来的）。
-         缩掉的这点分辨率在星河里根本看不出（卡片在屏上只有几十 px），
-         放大态另有 #sky 高清层负责清晰度。 */
-      const kFit = Math.min(1, Math.sqrt((iw * ih) / (fw * fh)));
-      let src = im, aspect = imgA;
-      try {
-        const cv = document.createElement('canvas');
-        cv.width = Math.max(8, Math.round(fw * kFit));
-        cv.height = Math.max(8, Math.round(fh * kFit));
-        const g2 = cv.getContext('2d');
-        if (g2) {
-          g2.scale(cv.width / fw, cv.height / fh);            // 之后一律按"相框坐标系"画
-          g2.fillStyle = 'rgb(246,241,230)';
-          g2.fillRect(0, 0, fw, fh);
-          /* 照片与卡纸之间一道极淡的暗边，给"嵌进去"的深度；没有它像贴了张白纸 */
-          g2.fillStyle = 'rgba(72,62,52,.20)';
-          g2.fillRect(side - 1, top - 1, iw + 2, ih + 2);
-          g2.drawImage(im, side, top, iw, ih);
-          src = cv; aspect = fw / fh;
-        }
-      } catch (_) { /* 造不出 canvas 就退回裸图，宁可没相框也别不出图 */ }
-      rec.aspect = aspect;
-      rec.size[1] = 0;                                       // 交给 updatePhotos 按新的"固定高度"重算
-      rec.uv = [1, 1, 0, 0];                                 // 框形=图形，不裁不缩
+      rec.aspect = iw / ih;                                  // 照片按自己的方向显示
+      /* [v2.40] 撤掉 v2.39 的拍立得相框（用户："还是不要相框了吧"）。
+         回到裸图直接上纹理：卡片形状 = 照片形状，uv 不用裁。 */
+      rec.size[1] = 0;                                       // 交给 updatePhotos 按"固定高度"重算
+      rec.uv = [1, 1, 0, 0];
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);        // 不翻转会上下颠倒（踩过）
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      if (src !== im && src.width) { src.width = 0; src.height = 0; }   // 烘完就把画布放掉
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -2205,13 +2175,14 @@ void main(){
         p.alpha = clamp(this.photoGate - 0.06, 0, 1) * (p.tex ? 0.8 : 0);   // 平时八分，放大的时候才给满
         const dim = 1 - 0.78 * this.focusMix;
         const ar = p.aspect || this.photoAspect;
-        /* [v2.39] 尺寸规则从"面积守恒"改成"固定高度、宽度跟着相框比例走"。
+        /* [v2.39] 尺寸规则从"面积守恒"改成"固定高度、宽度跟着照片比例走"。
            面积守恒下 2.2:1 的横图被算成 1.7w0 宽 × 0.78w0 高的细条（用户："横屏的图片太小"），
-           而竖图被拉成 1.7w0 高的大块（"竖屏的又太大"）。现在所有卡片同高，
-           横图靠变宽拿到面积、竖图收窄，两者在星河里看起来是一族东西。
-           1.02 这个系数就是"卡片统一高度"的旋钮。 */
+           而竖图被拉成 1.7w0 高的大块（"竖屏的又太大"）。
+           [v2.40] 相框撤掉后卡片宽高比回到照片本身（主流 2.2:1），系数按"宽度别涨"来定：
+           2.2 × 0.74 ≈ 1.63w0，与带框那版（1.65 × 1.02 ≈ 1.68w0）同宽但矮 27%，
+           面积小约三成——用户要的"保持现在的尺寸、再弄小一点"。 */
         const w0 = this.photoW * p.sc * (1 - 0.14 * this.focusMix);
-        let ch = w0 * 1.02, cw = ch * ar;
+        let ch = w0 * 0.74, cw = ch * ar;
         /* 放大：**必须按屏幕算**，不能把缩略图尺寸乘个系数——
            74 张时单张缩到 sizeK≈0.5，乘 1.62 也只占屏幕一半宽，截图里的字根本读不清。 */
         if (this.focus === i) {
