@@ -6,6 +6,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#06080F">
 <title>听听圣诞快乐</title>
+<!-- [v2.65] 右上角"重播"按钮的图标是一张外部 SVG（assets/andone.svg），
+     不像音符那样内联在 HTML 里，所以要等一个网络往返才会出现（约几十到几百毫秒）。
+     用 preload 让浏览器在解析到 <img> 之前就把它抓下来，视觉上就和另外两个图标同步了。 -->
+<link rel="preload" as="image" href="assets/andone.svg">
 <style>
 :root{
   color-scheme: dark;
