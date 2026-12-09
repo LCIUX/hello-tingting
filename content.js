@@ -57,7 +57,7 @@ window.XMAS = {
      重新导入：python3 tools/gen_assets.py --from "<相册文件夹>" --first 第一张合照.jpg
      只想让某几张上墙：把它们留在文件夹里、其余挪走再跑一次即可（--no-content 可以只压图不改配置）。 */
   photos: [
-    { src: "assets/photos/p01.webp", date: "2023-12-31" }, { src: "assets/photos/p02.webp", date: "2023-03-12" },
+    { src: "assets/photos/p01.webp", date: "2023-12-31", focusX: 0.64 }, { src: "assets/photos/p02.webp", date: "2023-03-12" },
     { src: "assets/photos/p03.webp", date: "2023-03-30" }, { src: "assets/photos/p04.webp", date: "2023-04-04" },
     { src: "assets/photos/p05.webp", date: "2023-04-08" }, { src: "assets/photos/p06.webp", date: "2023-04-20" },
     { src: "assets/photos/p07.webp", date: "2023-05-05" }, { src: "assets/photos/p08.webp", date: "2023-05-09" },

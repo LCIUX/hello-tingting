@@ -317,8 +317,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.13.0"></script>
-<script src="assets/tree-gl.js?v=2.13.0"></script>
+<script src="content.js?v=2.50"></script>
+<script src="assets/tree-gl.js?v=2.50"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1354,6 +1354,9 @@ function preparePhotos(){
     const ph = (i * 0.2113 + 0.17) % 1;
     const y = (i % 2 === 0) ? (8.5 + (1.1 + 4.2 * spread) * ph) : (0.45 + (1.25 + 1.4 * spread) * ph);
     PHOTOS.push({ src: p.src || p, caption: p.caption || '', date: p.date || '',
+      /* [v2.50] 允许单张照片自定义"放大后落在屏幕上的横向位置"（0..1，缺省用 SPLIT_P 的 cx）。
+         起因：p01 是竖图、放大后只有 252px 宽，跟着全局 cx=0.72 摆会离文本太远，看着偏右。 */
+      focusX: (typeof p.focusX === 'number' ? p.focusX : undefined),
       sc: (0.86 + 0.34 * (0.5 + 0.5 * Math.sin(i * 2.7 + 1.1))) * sizeK,
       aspect: 0, bx: Math.cos(a) * rr, by: y, bz: Math.sin(a) * rr,
       img: null, ok: false, loading: false, offFrames: 0 });
@@ -1402,8 +1405,12 @@ function splitBox(ar){
   const haFit = Math.min(ha, H - dateRow);                       // 万一大到没地方放日期，先让卡片收一点
   const waFit = haFit * ar;
   const yc = Math.round((H - dateRow) / 2);                      // 可用区间的正中
-  let best = { x: W * p.cx, y: yc, w: waFit, h: haFit, a: waFit * haFit,
-               bw: p.box[0], bh: p.box[1], panX: 2 * p.cx - 1, panY: 1 - 2 * yc / H, dateAbove: false };
+  /* [v2.50] 单张照片可以覆盖横向落点（content.js 里的 focusX），其余仍走 SPLIT_P 的 cx */
+  const fi = (GL && GL.focus >= 0) ? GL.focus : P2D.focus;
+  const frec = (fi >= 0 && PHOTOS[fi]) ? PHOTOS[fi] : null;
+  const cx = (frec && typeof frec.focusX === 'number') ? cl(frec.focusX, 0.05, 0.95) : p.cx;
+  let best = { x: W * cx, y: yc, w: waFit, h: haFit, a: waFit * haFit,
+               bw: p.box[0], bh: p.box[1], panX: 2 * cx - 1, panY: 1 - 2 * yc / H, dateAbove: false };
   const tb = splitTextBand(), gap = Math.round(H * 0.025) + 14;   // 14 = 日期那行字的位子
   for (const band of [[Math.round(H * 0.055), tb.t - gap], [tb.b + gap, H - Math.round(H * 0.06)]]){
     const hAv = band[1] - band[0];
