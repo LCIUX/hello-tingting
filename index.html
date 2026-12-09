@@ -276,8 +276,8 @@ html.touch.landsc #wfocus img{max-width:min(94%,62vw);max-height:84vh}
 
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
-<script src="content.js?v=2.8.0"></script>
-<script src="assets/tree-gl.js?v=2.8.0"></script>
+<script src="content.js?v=2.9.0"></script>
+<script src="assets/tree-gl.js?v=2.9.0"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1232,7 +1232,7 @@ function applyText(){
       const f = letterFit();
       GL.setText(f.ls, { charPx:MOPT.charPx||150, step:Math.min(MOPT.step||3, SPLIT ? 3 : 2),
                        worldWidth:f.worldWidth, font:MOPT.font||'"XMasTitle", serif', budget:f.budget,
-                       tilt:MOPT.tilt ?? 7,      // [v2.23] 整块字面倾斜角（度，正=右端上扬）
+                       slant:MOPT.slant ?? 10,   // [v2.24] 字形倾斜（度，斜体感；整块不转）
                        /* maxPts 必须等于 budget：超出预算时 sampleText 按网格抽稀到 ≤maxPts，
                           setMorphTargets 只从 pts 里取前 budget 个——两份预算对齐，粒子和点阵
                           才能一一对应，不会出现"只铺了信的上半截"。 */
@@ -1676,7 +1676,8 @@ addEventListener('wheel', (e)=>{
    3) 之后**每一次**真手势（pointerdown/touchend/keydown/click；用 navigator.userActivation
       判别，滚轮不解锁——Chrome 对非激活上下文的解静音会反手暂停）都再试：
       静音就解静音、暂停就 play，直到真的出声为止；
-   4) 兜底：每 3s（页面可见时）、页面重新可见、元数据就绪时再试，MEI 放行后自然补上。 */
+   4) 兜底：每 0.3s（页面可见时）自动重试 + 页面重新可见/元数据就绪时再试——用户明确
+      "不需要靠点击来重试"：点按不再是必要条件，只是策略要求手势时的最快通道。 */
 const audio = { el:new Audio(), want:true };   // want = 播放意图：默认要放（自动播放/手势补放都看它）
 function isAudible(a){ return !a.paused && !a.muted; }
 function playCatch(){
@@ -1687,7 +1688,7 @@ let retryId = 0;
 function stopRetry(){ if (retryId){ clearInterval(retryId); retryId = 0; } }
 function armRetry(){
   if (retryId) return;
-  retryId = setInterval(()=>{ if (!document.hidden) attemptPlay(false); }, 3000);
+  retryId = setInterval(()=>{ if (!document.hidden) attemptPlay(false); }, 300);   // [v2.24] 0.3s 自动重试
 }
 function attemptPlay(fromGesture){
   const a = audio.el;
@@ -1698,7 +1699,7 @@ function attemptPlay(fromGesture){
     if (ok){ if (isAudible(a)) stopRetry(); return; }
     if (!audio.want || !a.paused) return;
     a.muted = true;                             // 有声被拒 → 静音自动播放兜底（绝大多数浏览器放行）
-    playCatch().then(ok2=>{ if (!ok2 && a.paused) setMusicUI(false); });  // 兜底也被拒：图标如实显示暂停
+    playCatch().then(ok2=>{ if (!ok2 && a.paused){ setMusicUI(false); armRetry(); } });  // 兜底也被拒：图标如实暂停，保持 0.3s 轮询
   });
 }
 function gestureKick(e){
