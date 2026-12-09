@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-09 11:28 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-09 11:34 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -1883,33 +1883,56 @@ void main(){
        transpose(mat3(view)) 把它转成相机正对的世界坐标。所以拖到任何角度字都读得出。 */
     sampleText(lines, opt) {
       const per = opt.charPx || 150, step = opt.step || 3, maxPts = opt.maxPts || 20000;
-      /* [v2.24] 字形倾斜（度，斜体感）：画字时对 ctx 做剪切（shear），基线位置不动、
+      const fontOf = (px) => '400 ' + px + 'px ' + (opt.font || '"XMasTitle", serif');
+      /* [v2.24] 字形倾斜（度，斜体感）：画字时对 ctx 做剪切（shear），锚点位置不动、
          字头往右倒；用户明确"字体斜一点点，不是正片斜"——不再整块旋转采样点。 */
       const slant = Math.tan((opt.slant || 0) * Math.PI / 180);
+      /* [v2.25] 首字放大（花体首字母，用户："这个'T'要大一点"）：bigFirst=倍数。
+         首字按大号字量宽，本行后续字符整体右移让位；大首字可能顶出原画布上沿，
+         按其实测 ascent 补 padTop，采样后再把整块的中心抬回去。 */
+      const big = opt.bigFirst > 1 ? opt.bigFirst : 1;
+      const lead = big > 1 ? (lines[0] || '').charAt(0) : '';
       const c = document.createElement('canvas');
       let g = c.getContext('2d');
-      g.font = '400 ' + per + 'px ' + (opt.font || '"XMasTitle", serif');
+      g.font = fontOf(per);
       const ws = lines.map(l => g.measureText(l).width);
+      let leadAdv = 0, padTop = 0;
+      if (lead){
+        g.font = fontOf(Math.round(per * big));
+        const lm = g.measureText(lead);
+        leadAdv = lm.width;
+        const asc = lm.actualBoundingBoxAscent || per * big * 0.8;   // 相对锚点（textBaseline）的高度
+        padTop = Math.max(0, Math.ceil(asc - per * 0.95));
+        g.font = fontOf(per);
+        ws[0] = leadAdv + g.measureText(lines[0].slice(1)).width;    // 首行实际宽度
+      }
       /* 画布取"最宽一行 + 左右各留半个字"，高度按行数排；改尺寸会重置 context，所以下面重新取一次 */
       const W = Math.max(1, Math.ceil(Math.max.apply(null, ws)) + per);
-      const H = Math.ceil(per * 1.5 * lines.length + per * 0.4);
+      const H = Math.ceil(per * 1.5 * lines.length + per * 0.4) + padTop;
       c.width = W; c.height = H;
       g = c.getContext('2d');
-      g.font = '400 ' + per + 'px ' + (opt.font || '"XMasTitle", serif');
+      g.font = fontOf(per);
       /* [v2.23] 左对齐：两行从同一条左边起排（用户要求"To 和下面的圣字对齐"） */
       g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
       lines.forEach((l, i) => {
-        const by = per * 0.95 + i * per * 1.5;
-        /* 剪切后再画：x' = x − k·y + k·by，基线 x 不变、字头右移 k·(by−y)；
-           半个字宽的左右留白(per/2)足够容纳字头的偏移，不会裁切 */
+        const by = per * 0.95 + padTop + i * per * 1.5;
+        /* 剪切后再画：基线 x 不变、字头右移；半字宽留白容纳偏移，不裁切 */
         if (slant) g.setTransform(1, 0, -slant, 1, slant * by, 0);
-        g.fillText(l, per * 0.5, by);
+        if (i === 0 && lead){
+          g.font = fontOf(Math.round(per * big));
+          g.fillText(lead, per * 0.5, by);
+          g.font = fontOf(per);
+          g.fillText(l.slice(1), per * 0.5 + leadAdv, by);
+        } else {
+          g.fillText(l, per * 0.5, by);
+        }
       });
       if (slant) g.setTransform(1, 0, 0, 1, 0, 0);
       const d = g.getImageData(0, 0, W, H).data;
       /* 像素 → 世界单位：整块文字横向取 worldWidth，纵向按画布宽高比同倍换算，
          这样字不会被拉扁（画得越宽字越大，跟屏幕尺寸无关）。 */
       const ww = opt.worldWidth || 7.2, wh = ww * (H / W);
+      const offY = padTop * 0.5 * ww / W;     // 补的上边距把内容中心压低了 padTop/2 px，采样时抬回
       /* [v2.18] 超预算时按二维网格规则抽稀（每 cs×cs 块取最亮像素），点阵整齐、
          笔画边界利落；随机洗牌抽稀会成团出洞，字边看着就毛。 */
       const collect = (cs) => {
@@ -1924,7 +1947,7 @@ void main(){
                 if (v > bv) { bv = v; bx = x + i2; by = y + j; }
               }
             if (bv < 130) continue;
-            const _x = (bx / W - 0.5) * ww, _y = (0.5 - by / H) * wh;
+            const _x = (bx / W - 0.5) * ww, _y = (0.5 - by / H) * wh + offY;
             if (_x < _x0) _x0 = _x; if (_x > _x1) _x1 = _x; if (_y < _y0) _y0 = _y; if (_y > _y1) _y1 = _y;
             pts.push([_x, _y, bv / 255]);
           }

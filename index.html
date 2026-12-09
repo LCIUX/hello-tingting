@@ -276,8 +276,8 @@ html.touch.landsc #wfocus img{max-width:min(94%,62vw);max-height:84vh}
 
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
-<script src="content.js?v=2.9.0"></script>
-<script src="assets/tree-gl.js?v=2.9.0"></script>
+<script src="content.js?v=2.10.0"></script>
+<script src="assets/tree-gl.js?v=2.10.0"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1233,6 +1233,7 @@ function applyText(){
       GL.setText(f.ls, { charPx:MOPT.charPx||150, step:Math.min(MOPT.step||3, SPLIT ? 3 : 2),
                        worldWidth:f.worldWidth, font:MOPT.font||'"XMasTitle", serif', budget:f.budget,
                        slant:MOPT.slant ?? 10,   // [v2.24] 字形倾斜（度，斜体感；整块不转）
+                       bigFirst:MOPT.bigFirst ?? 1.4,  // [v2.25] 首行首字符放大（花体首字母感）
                        /* maxPts 必须等于 budget：超出预算时 sampleText 按网格抽稀到 ≤maxPts，
                           setMorphTargets 只从 pts 里取前 budget 个——两份预算对齐，粒子和点阵
                           才能一一对应，不会出现"只铺了信的上半截"。 */
