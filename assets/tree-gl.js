@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-09 11:50 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-09 11:57 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -1892,30 +1892,20 @@ void main(){
          按其实测 ascent 补 padTop，采样后再把整块的中心抬回去。 */
       const big = opt.bigFirst > 1 ? opt.bigFirst : 1;
       const lead = big > 1 ? (lines[0] || '').charAt(0) : '';
-      /* [v2.27] 大首字 'T' 自绘（用户："T字上面那一横不要歪歪扭扭的，然后再高一点"）：
-         字体里的 T 横梁是飞白波浪，换成直横梁圆角条 + 锥形竖笔，按实测墨迹比例落笔；
-         tallK 只把墨迹顶端往上拉（底端固定在基线上方 0.065F）。其余首字仍走字体。 */
-      const straightT = lead === 'T';
-      const tallK = opt.bigFirstTall > 0 ? opt.bigFirstTall : 1.18;
+      /* [v2.28] 大首字可单独指定字体（leadFont）：sampleText 只对首字用 leadFont 画，
+         其余字符仍用 font。用户要为大 T 单独挑一款字体（"不要手绘，多找字体看看"）。 */
+      const fontOfLead = opt.leadFont ? (px) => '400 ' + px + 'px ' + opt.leadFont : null;
       const c = document.createElement('canvas');
       let g = c.getContext('2d');
       g.font = fontOf(per);
       const ws = lines.map(l => g.measureText(l).width);
-      let leadAdv = 0, padTop = 0, mid2base = 0;
+      let leadAdv = 0, padTop = 0;
       if (lead){
-        g.font = fontOf(Math.round(per * big));
+        g.font = (fontOfLead || fontOf)(Math.round(per * big));
         const lm = g.measureText(lead);
         leadAdv = lm.width;
-        if (straightT){
-          const FA = lm.fontBoundingBoxAscent || per * big * 0.88;
-          const FD = lm.fontBoundingBoxDescent || per * big * 0.12;
-          mid2base = (FA - FD) / 2;                                        // middle 锚点 → 基线，画大 T 要用
-          const inkTop = (0.065 + 0.715 * tallK) * per * big;              // 新墨迹顶端离基线的高度
-          padTop = Math.max(0, Math.ceil(inkTop - mid2base - per * 0.95 + 2));
-        } else {
-          const asc = lm.actualBoundingBoxAscent || per * big * 0.8;       // 相对锚点（textBaseline）的高度
-          padTop = Math.max(0, Math.ceil(asc - per * 0.95));
-        }
+        const asc = lm.actualBoundingBoxAscent || per * big * 0.8;   // 相对锚点（textBaseline）的高度
+        padTop = Math.max(0, Math.ceil(asc - per * 0.95));
         g.font = fontOf(per);
         ws[0] = leadAdv + g.measureText(lines[0].slice(1)).width;    // 首行实际宽度
       }
@@ -1927,39 +1917,18 @@ void main(){
       g.font = fontOf(per);
       /* [v2.23] 左对齐：两行从同一条左边起排（用户要求"To 和下面的圣字对齐"） */
       g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-      /* [v2.27] 直横梁大 T：x0=锚点左缘、yB=alphabetic 基线、F=字号px。
-         横梁是两端圆头的直条（-0.0625F ~ +0.5625F，原字体实测墨迹范围，悬在 'o' 上方）；
-         竖笔顶宽底窄、微左漂，底端圆弧收在基线上方 0.065F；与横梁搭接 1px 消缝。 */
-      const drawBigT = (ctx, x0, yB, F) => {
-        const topY = yB - (0.065 + 0.715 * tallK) * F;
-        const barT = 0.115 * F, r = barT * 0.5;
-        const barL = x0 - 0.0625 * F, barR = x0 + 0.5625 * F;
-        ctx.beginPath();
-        ctx.moveTo(barL + r, topY);
-        ctx.lineTo(barR - r, topY);
-        ctx.arc(barR - r, topY + r, r, -Math.PI / 2, Math.PI / 2);
-        ctx.lineTo(barL + r, topY + barT);
-        ctx.arc(barL + r, topY + r, r, Math.PI / 2, Math.PI * 1.5);
-        ctx.closePath(); ctx.fill();
-        const cS = x0 + 0.24 * F, cB = cS - 0.022 * F;
-        const wT = 0.085 * F, wB = 0.042 * F;
-        const yS = topY + barT - 1, yE = yB - 0.065 * F;
-        ctx.beginPath();
-        ctx.moveTo(cS - wT / 2, yS);
-        ctx.lineTo(cS + wT / 2, yS);
-        ctx.quadraticCurveTo(cS + wT * 0.42, (yS + yE) * 0.55, cB + wB / 2, yE - wB / 2);
-        ctx.arc(cB, yE - wB / 2, wB / 2, 0, Math.PI);
-        ctx.quadraticCurveTo(cS - wT * 0.42, (yS + yE) * 0.55, cS - wT / 2, yS);
-        ctx.closePath(); ctx.fill();
-      };
       lines.forEach((l, i) => {
         const by = per * 0.95 + padTop + i * per * 1.5;
         /* 剪切后再画：基线 x 不变、字头右移；半字宽留白容纳偏移，不裁切 */
         if (slant) g.setTransform(1, 0, -slant, 1, slant * by, 0);
         if (i === 0 && lead){
-          g.font = fontOf(Math.round(per * big));
-          if (straightT) drawBigT(g, per * 0.5, by + mid2base, Math.round(per * big));
-          else g.fillText(lead, per * 0.5, by);
+          if (fontOfLead){
+            g.font = fontOfLead(Math.round(per * big));
+            g.fillText(lead, per * 0.5, by);
+          } else {
+            g.font = fontOf(Math.round(per * big));
+            g.fillText(lead, per * 0.5, by);
+          }
           g.font = fontOf(per);
           g.fillText(l.slice(1), per * 0.5 + leadAdv, by);
         } else {
