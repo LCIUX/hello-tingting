@@ -126,6 +126,10 @@ body{
    写法：原来的 +6px 改成 +2px = 净上移 4px，有刘海和无刘海的机型**都是**上移 4px，
    不会因为 --sa-t 变大而多移；max(...,8px) 是防呆下限，-safe-area 取到 0 也不会贴死顶边。 */
 html.touch #dock{ top:max(calc(var(--sa-t) + 2px), 8px); }
+/* [v2.56] 手机横屏时再往上一点（用户：横屏下三个按钮偏下）。
+   用 html.touch.landsc 而不是 orientation 媒体查询：走 CSS 旋转兜底时真实 orientation 还是 portrait，
+   而 landsc 类是按逻辑宽高判的（SPLIT && LAND），真横屏和兜底两种都能盖到。 */
+html.touch.landsc #dock{ top:max(calc(var(--sa-t) - 6px), 6px); }
 /* [v2.8] 横屏按钮（手机端专属）：点一下进全屏 + 锁横屏；锁不住的机型走 CSS 旋转兜底。 */
 #rotate{
   display:none;align-items:center;padding:0 16px;
@@ -147,7 +151,10 @@ html.touch #dock .dsep{display:block}
    该文件内部是黑色填充，用 brightness(0) invert(1) 染成纯白，与另外两个按钮同色。 */
 #replay{width:44px;display:grid;place-items:center;opacity:.82;color:#fff;transition:opacity .18s ease}
 #replay:active{opacity:1}
-#replay .icon{width:19px;height:19px;display:block;filter:brightness(0) invert(1)}
+/* 注意：这个 SVG 的画布里有 48% 的透明留白（图形只占 52%，实测 100×100 里墨迹 52×52）。
+   所以盒子给 40px 时，肉眼看到的双星约 21px——正好比音符图标（19px）略大。
+   如果按 19px 给，可见只有 10px，这就是"太小"的原因。 */
+#replay .icon{width:40px;height:40px;display:block;filter:brightness(0) invert(1)}
 /* [v2.10] 液态玻璃按钮（原生移植 React Bits GlassSurface 的 svg 路径）：
    backdrop-filter 挂 SVG 位移滤镜，边缘把背后的星云/雪花折进来、中心保持平静；
    sheen/rim 两层补斜向高光和亮边。位移图由下方 glassButtons() 按实际尺寸现生成。
