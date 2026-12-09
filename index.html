@@ -339,8 +339,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.53"></script>
-<script src="assets/tree-gl.js?v=2.53"></script>
+<script src="content.js?v=2.63"></script>
+<script src="assets/tree-gl.js?v=2.63"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -2144,9 +2144,29 @@ function wallBuild(force){
   }).filter(p => !!p.src);
   if (!photos.length) return;
   const cols = Array.from({ length:columns }, () => []);
-  /* [v2.19] 被钉列的照片（X.wallPin）直接进目标列，其余照旧按 i%4 均分 */
-  photos.filter(ph => ph.col < 0 || ph.col >= columns).forEach((ph, i) => cols[i % columns].push(ph));
-  photos.filter(ph => ph.col >= 0 && ph.col < columns).forEach(ph => { ph.pinned = true; cols[ph.col].push(ph); });
+  /* [v2.63] 优先用 content.js 的显式分列顺序（X.wallOrder）：四列从左到右，元素写 "01"…"57"
+     或完整文件名都认。列内顺序 = 从上往下滚动的顺序。没被列到的照片兜底落到第 1 列，
+     这样"少写几张"不会让照片凭空消失。没有 wallOrder 时退回 v2.19 的 i%4 + wallPin 老逻辑。 */
+  const order = X.wallOrder;
+  if (Array.isArray(order) && order.length){
+    const keyOf = (s) => { const m = /p(\d+)\.webp/.exec(String(s) || ''); return m ? 'p' + m[1] : ''; };
+    const byKey = new Map();
+    photos.forEach(ph => { const k = keyOf(ph.src); if (k && !byKey.has(k)) byKey.set(k, ph); });
+    const used = new Set();
+    order.slice(0, columns).forEach((list, c) => {
+      (Array.isArray(list) ? list : []).forEach(tok => {
+        const m = /(\d+)/.exec(String(tok));
+        if (!m) return;
+        const ph = byKey.get('p' + m[1]);
+        if (ph && !used.has(ph)) { used.add(ph); cols[c].push(ph); }
+      });
+    });
+    photos.forEach(ph => { if (!used.has(ph)) { cols[0].push(ph); used.add(ph); } });
+  } else {
+    /* [v2.19] 被钉列的照片（X.wallPin）直接进目标列，其余照旧按 i%4 均分 */
+    photos.filter(ph => ph.col < 0 || ph.col >= columns).forEach((ph, i) => cols[i % columns].push(ph));
+    photos.filter(ph => ph.col >= 0 && ph.col < columns).forEach(ph => { ph.pinned = true; cols[ph.col].push(ph); });
+  }
   plane.textContent = '';
   WALL.tracks = []; WALL.tileEls = []; WALL.copyH = []; WALL.offsets = []; WALL.vels = []; WALL.base = [];
   cols.forEach((col, c) => {
