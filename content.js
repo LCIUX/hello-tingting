@@ -18,7 +18,10 @@ window.XMAS = {
   /* ---- 音频（§9：手势同步栈解锁，v2.0 起由"首次任意交互"触发）----
      [v2.17] 换成《长安姑娘》（李常超），160kbps 转码版；换文件名而不是覆盖 bgm.mp3，
      老访客的浏览器才不会继续放上一首的缓存。 */
-  audio: { src: "assets/audio/changan.mp3", volume: 0.5 },
+  /* [v2.69] 原 changan.mp3 开头有 3.15 秒纯静音、结尾还有 2.65 秒静音（ffmpeg silencedetect 实测），
+     听感就是"进站后前三秒没声音"。用 ffmpeg 剪成 changan-v2.mp3：从 3.10s 起、到 252.30s 止，
+     并加 0.25s 淡入防爆音；总长 254.8s → 249.2s。换文件名而不是覆盖，老访客的缓存才不会继续放旧版。 */
+  audio: { src: "assets/audio/changan-v2.mp3", volume: 0.5 },
 
   /* ---- 相机轨道（§4.3）。整块删掉也行，index.html 里有同样的默认值 ---- */
   orbit: {
