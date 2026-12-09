@@ -1469,7 +1469,7 @@ function drawFocusOverlay(){
      交叉点落在 0.5 附近——两边都只有半透明，看不出是两张图在换班。 */
   const t0 = cl((m - 0.32) / 0.38, 0, 1), vis = t0 * t0 * (3 - 2 * t0);
   if (!img || vis < 0.01) return;
-  const bx = photoFocusBox(rec.aspect || 0.75);
+  const bx = photoFocusBox(focusAR());
   /* 交接期间照着 GL 那张的**当前**框画：它是从星位飞到落点的，越飞越近，
      mix 到 1 时和落点框自然重合。要是照着落点画，中途就会看见两张照片各走各路。 */
   const gr = GL.focusRect ? GL.focusRect() : null;
@@ -1477,17 +1477,24 @@ function drawFocusOverlay(){
   const s = SPLIT ? 1 : (0.90 + 0.10 * m);              // 分栏不做放大回弹，直接落位
   const w = fly.w * s, h = fly.h * s, x = fly.x - w / 2, y = fly.y - h / 2;
   const rad = Math.min(w, h) * 0.055, A = 'source-over';
+  /* [v2.39] 放大这张也按拍立得卡纸画：米白底 + 照片按内边距嵌进去，
+     比例与烘进 GL 纹理的相框**完全一致**（side 4.5%、bottom 16% 都是占卡宽的比例），
+     所以从星云小卡飞到放大态的整个过程中看不到"相框消失"或照片跳一下。 */
+  const ps = w * 0.045, pb = w * 0.16;
+  const px = x + ps, py = y + ps, pw = w - ps * 2, ph = h - ps - pb;
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
-  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = Math.round(26 * W / 390); ctx.shadowOffsetY = 10;
-  roundPath(ctx, x, y, w, h, rad); ctx.fillStyle = 'rgb(8,10,18)'; ctx.fill();
+  ctx.shadowColor = 'rgba(0,0,0,.62)'; ctx.shadowBlur = Math.round(26 * W / 390); ctx.shadowOffsetY = 10;
+  roundPath(ctx, x, y, w, h, rad); ctx.fillStyle = 'rgb(246,241,230)'; ctx.fill();
   ctx.restore();
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
-  roundPath(ctx, x, y, w, h, rad); ctx.clip();
-  ctx.drawImage(img, x, y, w, h);                       // contain：整张都在，不裁不留黑边
+  ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
+  ctx.drawImage(img, px, py, pw, ph);                   // 照片恰好填满卡纸内框（不裁不缩）
   ctx.restore();
+  /* 照片与卡纸之间那道极淡暗边：跟 _photoTex 里烘进去的是同一个值 */
   ctx.save(); ctx.globalCompositeOperation = A; ctx.globalAlpha = vis;
-  roundPath(ctx, x, y, w, h, rad);
-  ctx.strokeStyle = 'rgba(255,222,164,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = 'rgba(72,62,52,.20)'; ctx.lineWidth = 1;
+  ctx.strokeRect(px - 0.5, py - 0.5, pw + 1, ph + 1);
+  ctx.restore();
   /* 日期压在卡片**下面**而不是照片里：截图本身到处是 UI，字叠上去就成了噪点 */
   if (rec.date){
     const fs = Math.round(cl(W * 0.036, 12, 17));
