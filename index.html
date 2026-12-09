@@ -276,8 +276,8 @@ html.touch.landsc #wfocus img{max-width:min(94%,62vw);max-height:84vh}
 
 <!-- ?v= 是给缓存用的：改一次运行时/配置就升一次号（上一版"树拖不动"就是浏览器拿着旧 tree-gl.js，
      index.html 却是新的，于是 GL.nudge 每一次 pointermove 都抛 TypeError）。 -->
-<script src="content.js?v=2.7.0"></script>
-<script src="assets/tree-gl.js?v=2.7.0"></script>
+<script src="content.js?v=2.8.0"></script>
+<script src="assets/tree-gl.js?v=2.8.0"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1210,13 +1210,13 @@ function morphTick(dt){
 function smooth(x){ return x*x*(3-2*x); }
 /* [v2.16] 信有九行（含空行占位），不能再吃 worldWidth 7.2 那份"两行字"的定标。
    [v2.18] 不再自动折行：一句话一行从左往右读（用户明确不要中途换行），字号同时受
-   版宽与版高约束——最宽一行 19 字，桌面按 0.34W 排（0.38W 排在 1280 屏上字心被机位
-   挪到 18% 后左缘会出画，"愿"字第一笔被裁掉），横屏手机 0.36W、竖屏 0.86W。
-   空行保留诗节间隔。
+   版宽与版高约束。空行保留诗节间隔。
+   [v2.23] 用户看图要求"字不要这么大"：两行短句整体收一档（桌面 0.34W→0.25W、
+   横屏 0.36W→0.28W、竖屏 0.86W→0.68W，桌面上限 720→560），仍留足机位横移的边。
    实测 pxPerWorld ≈ H/22.2（dolly=0）；worldWidth 定的是 canvas 宽（最宽行+左右各半字），
    所以要 ch*(C+1)/pxPerWorld，写成 ch*C 会把字放大 (C+1)/C 倍。 */
 function letterFit(){
-  const availW = SPLIT ? (LAND ? 0.36 * W : 0.86 * W) : Math.min(0.34 * W, 720);
+  const availW = SPLIT ? (LAND ? 0.28 * W : 0.68 * W) : Math.min(0.25 * W, 560);
   const availH = SPLIT ? (LAND ? 0.74 * H : 0.62 * H) : 0.72 * H;
   const ls = MX.slice();
   let C = 1; for (const l of ls) if (l.length > C) C = l.length;
@@ -1232,6 +1232,7 @@ function applyText(){
       const f = letterFit();
       GL.setText(f.ls, { charPx:MOPT.charPx||150, step:Math.min(MOPT.step||3, SPLIT ? 3 : 2),
                        worldWidth:f.worldWidth, font:MOPT.font||'"XMasTitle", serif', budget:f.budget,
+                       tilt:MOPT.tilt ?? 7,      // [v2.23] 整块字面倾斜角（度，正=右端上扬）
                        /* maxPts 必须等于 budget：超出预算时 sampleText 按网格抽稀到 ≤maxPts，
                           setMorphTargets 只从 pts 里取前 budget 个——两份预算对齐，粒子和点阵
                           才能一一对应，不会出现"只铺了信的上半截"。 */

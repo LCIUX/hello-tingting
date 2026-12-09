@@ -1,4 +1,4 @@
-/* 由 tools/port_tree.py 于 2026-12-09 04:19 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
+/* 由 tools/port_tree.py 于 2026-12-09 11:21 生成。源：refs/galaxy-christmas-tree（GitHub zwxll/galaxy-christmas-tree）
    生成命令：python3 tools/port_tree.py     请勿手改本文件。 */
 /* ============================================================================
  *  tree-gl.js — 「星河圣诞树」WebGL2 渲染器（零依赖，不用 three.js）
@@ -1883,6 +1883,9 @@ void main(){
        transpose(mat3(view)) 把它转成相机正对的世界坐标。所以拖到任何角度字都读得出。 */
     sampleText(lines, opt) {
       const per = opt.charPx || 150, step = opt.step || 3, maxPts = opt.maxPts || 20000;
+      /* [v2.23] 整块字面倾斜（度，正=右端上扬）：在"像素→世界坐标"映射时绕画布中心
+         转采样点，不转画布——转画布会把斜出去的字裁掉。 */
+      const tilt = (opt.tilt || 0) * Math.PI / 180, tCos = Math.cos(tilt), tSin = Math.sin(tilt);
       const c = document.createElement('canvas');
       let g = c.getContext('2d');
       g.font = '400 ' + per + 'px ' + (opt.font || '"XMasTitle", serif');
@@ -1893,17 +1896,19 @@ void main(){
       c.width = W; c.height = H;
       g = c.getContext('2d');
       g.font = '400 ' + per + 'px ' + (opt.font || '"XMasTitle", serif');
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-      lines.forEach((l, i) => g.fillText(l, W / 2, per * 0.95 + i * per * 1.5));
+      /* [v2.23] 左对齐：两行从同一条左边起排（用户要求"To 和下面的圣字对齐"） */
+      g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+      lines.forEach((l, i) => g.fillText(l, per * 0.5, per * 0.95 + i * per * 1.5));
       const d = g.getImageData(0, 0, W, H).data;
       /* 像素 → 世界单位：整块文字横向取 worldWidth，纵向按画布宽高比同倍换算，
          这样字不会被拉扁（画得越宽字越大，跟屏幕尺寸无关）。 */
       const ww = opt.worldWidth || 7.2, wh = ww * (H / W);
+      const map = (x, y) => tilt ? [x * tCos - y * tSin, x * tSin + y * tCos] : [x, y];
       /* [v2.18] 超预算时按二维网格规则抽稀（每 cs×cs 块取最亮像素），点阵整齐、
          笔画边界利落；随机洗牌抽稀会成团出洞，字边看着就毛。 */
       const collect = (cs) => {
         const pts = [];
-        let _x0 = 1e9, _x1 = -1e9, _y0 = 1e9, _y1 = -1e9;               // [v2.5] 分栏排版要知字的真实外框（世界单位，未缩）
+        let _x0 = 1e9, _x1 = -1e9, _y0 = 1e9, _y1 = -1e9;               // [v2.5] 分栏排版要知字的真实外框（世界单位，未缩；已含倾斜）
         for (let y = 0; y < H; y += cs) {
           for (let x = 0; x < W; x += cs) {
             let bx = x, by = y, bv = 0;                // 取格内最 alpha 的像素中心，笔画更实
@@ -1913,7 +1918,7 @@ void main(){
                 if (v > bv) { bv = v; bx = x + i2; by = y + j; }
               }
             if (bv < 130) continue;
-            const _x = (bx / W - 0.5) * ww, _y = (0.5 - by / H) * wh;
+            const _p = map((bx / W - 0.5) * ww, (0.5 - by / H) * wh), _x = _p[0], _y = _p[1];
             if (_x < _x0) _x0 = _x; if (_x > _x1) _x1 = _x; if (_y < _y0) _y0 = _y; if (_y > _y1) _y1 = _y;
             pts.push([_x, _y, bv / 255]);
           }
