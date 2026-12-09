@@ -141,21 +141,18 @@ html.touch.landsc #dock{ top:max(calc(var(--sa-t) - 6px), 6px); }
    只把 fill 换成 currentColor）。与重播/音符两个图标按钮对齐：44px 一格、图标盒 36px
    （这个 SVG 图形同样只占画布 52%，可见约 18.7px，和另外两个一致）。
    横屏状态下图标转 90°，作为"当前是横屏"的方向提示，替代原来靠文案表达的状态。 */
-/* [v2.77] 竖屏时图标压暗成灰色（.42），切到横屏才亮成白色（.land → 1）。
-   注意规则顺序：.land 必须写在 :active 之后，两者特异度相同，后写的生效，
-   否则按住按钮的一瞬间会把横屏的高亮压回灰色。 */
+/* [v2.78] 竖屏用与「再播一次」一致的 .82（之前 .42 太灰暗），横屏再亮到 1。
+   图标**不再旋转**：方向固定，状态只靠明暗区分。 */
 #rotate{
   display:none;align-items:center;justify-content:center;width:44px;
-  opacity:.42;transition:opacity .18s ease
+  opacity:.82;transition:opacity .18s ease
 }
 html.touch #rotate{display:flex}
 #rotate:active{opacity:1}
 #rotate.land{opacity:1}
 #rotate .icon{
-  width:36px;height:36px;display:block;color:#fff;
-  transition:transform .38s cubic-bezier(.4,0,.2,1)
+  width:36px;height:36px;display:block;color:#fff
 }
-#rotate.land .icon{transform:rotate(90deg)}
 #dock .dsep{
   display:none;width:1px;margin:11px 0;pointer-events:none;
   background:linear-gradient(180deg,transparent,rgba(255,255,255,.30) 24%,rgba(255,255,255,.30) 76%,transparent)
@@ -369,8 +366,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.77"></script>
-<script src="assets/tree-gl.js?v=2.77"></script>
+<script src="content.js?v=2.78"></script>
+<script src="assets/tree-gl.js?v=2.78"></script>
 <script>
 "use strict";
 /* ===========================================================================
