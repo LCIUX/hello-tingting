@@ -209,9 +209,12 @@ html.touch #dock .dsep{display:block}
 /* CSS 旋转兜底：整个 body 顺时针转 90°，宽高由 JS 按 visualViewport 实时写
    （iOS 的 vh 含工具栏，按它量会拉伸画布）。输入坐标在 toLocal 里反算。 */
 html.rotl body{transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}
+/* [v2.68] 兜底档的字号上限 46 → 47px，与常规档（--fs-flower 的 47px）统一。
+   兜底是"body 被 CSS 转 90°"、浏览器仍当竖屏，所以这里只能用 vh 而不是 vw；
+   上限原本写的是 46，属于早期遗留，没有技术原因。 */
 html.rotl #corner{
   left:calc(var(--sa-l) + 18px);right:auto;width:max-content;transform:none;
-  top:calc(var(--sa-t) + 10px);font-size:clamp(26px,10vh,46px)
+  top:calc(var(--sa-t) + 10px);font-size:clamp(26px,10vh,47px)
 }
 /* [v2.9] 文字模式照片墙（右 3/5）：原生移植 React Bits DriftWall ——
    列竖直漂移（相邻列反向）、透视倾斜、指针视差、悬停浮起去暗、边缘溶入背景。
