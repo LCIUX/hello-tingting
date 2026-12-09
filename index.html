@@ -457,11 +457,13 @@ const SPLIT_P = {
      竖屏这一档是 390x844 实测出来的：字右边到卡片左边留 25px、卡片右边离屏边留 8px，
      手机圆角/状态栏不会啃到照片；cy 取 0.50 是因为 GL 那边的放大照片就在正中，
      交接（2D 高清层淡入）时两层必须压在同一块地方，不然会看见一圈鬼影。 */
-  /* [v2.45] 用户："手机横屏点开长图后，'圣诞快乐呀'的'呀'被照片压住，文本要再往左移一点"。
-     横屏档的机位横移 0.22 → 0.38：文本再往左挪 0.16 个半屏宽（844 宽下约 68px），
-     与聚焦照片的间隙从 ~93px 抬到 ~160px（照片那圈 56px 的投影也压不到字了）。
-     **只动横屏分栏这一档**：桌面走 0.62*wallP、竖屏走 port.dolly，两者都不受影响。 */
-  land: { dolly: 0.38, ppan: 0.44, box: [0.44, 0.78], cx: 0.71, cy: 0.47, fx: 1.00 },
+  /* [v2.46] 三条一起调（用户：文本再左一点、图片放大一点、图片和下面日期重叠）：
+     ① dolly 0.38 → 0.44：文本再左移 0.06 半屏宽；
+     ② box 0.44×0.78 → 0.47×0.86、cx 0.71 → 0.735、cy 0.47 → 0.45：照片整体放大一档，
+        同时中心右移，左缘**不会**因为变大而反压到字上；
+     ③ 日期改到卡片下方 H*0.016 处用 top 基线画（见 drawFocusOverlay），不再压住卡片底边。
+     只动横屏分栏这一档，桌面与竖屏不受影响。 */
+  land: { dolly: 0.44, ppan: 0.44, box: [0.47, 0.86], cx: 0.735, cy: 0.45, fx: 1.00 },
   port: { dolly: 0.46, ppan: 0.44, box: [0.48, 0.72], cx: 0.72, cy: 0.50, fx: 0.50 }
 };
 function SPLITP(){ return SPLIT_P[LAND ? 'land' : 'port']; }   // 别叫 SP：那个名字早被精灵表占了（撞过一次花括号事故）
@@ -1495,16 +1497,19 @@ function drawFocusOverlay(){
   roundPath(ctx, x, y, w, h, rad);
   ctx.strokeStyle = 'rgba(255,222,164,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.restore();
-  /* 日期压在卡片**下面**而不是照片里：截图本身到处是 UI，字叠上去就成了噪点 */
+  /* 日期打在卡片**外面**：截图本身到处是 UI，字叠上去就成了噪点 */
   if (rec.date){
     const fs = Math.round(cl(W * 0.036, 12, 17));
     ctx.font = '600 ' + fs + 'px "XMasFlower",-apple-system,sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255,243,230,.62)';
-    /* 日期压在卡片**下面**而不是照片里：截图本身到处是 UI，字叠上去就成了噪点。
-       横图落到字带上方时下面那条缝只够卡片自己喘气，日期就翻到卡片上头去。 */
-    const dy = bx.dateAbove ? y - Math.round(H * 0.022) : y + h + Math.round(H * 0.016);
-    ctx.textBaseline = bx.dateAbove ? 'bottom' : 'alphabetic';
+    /* [v2.46] 原来下方用 'alphabetic' 基线：字是从 dy 往上画的，
+       而 dy 只比卡片底边低 H*0.016（≈6px），字高 17px → 字顶反而扎进卡片 11px，
+       这就是"图片和下面日期重叠"。改成 top 基线，字从 dy 往下长，恒定不压卡片。
+       上方那档本来就用 bottom 基线（字底在 dy），也没有重叠，保持不动。 */
+    const gap = Math.round(H * 0.016);
+    const dy = bx.dateAbove ? y - Math.round(H * 0.022) : y + h + gap;
+    ctx.textBaseline = bx.dateAbove ? 'bottom' : 'top';
     ctx.fillText(rec.date, fly.x, dy);                   // 跟着卡片中心，不跟着整屏
     ctx.textBaseline = 'alphabetic';
   }
