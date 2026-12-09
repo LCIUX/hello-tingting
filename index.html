@@ -350,8 +350,8 @@ html.touch.landsc #wfocus img{max-width:var(--wf-maxw,62vw);max-height:var(--wf-
 <div id="wall" aria-hidden="true"><div class="stage"><div class="plane"></div></div></div>
 <div id="wfocus" aria-hidden="true"><figure class="pic"><img alt=""><figcaption class="cap"></figcaption></figure></div>
 
-<script src="content.js?v=2.70"></script>
-<script src="assets/tree-gl.js?v=2.70"></script>
+<script src="content.js?v=2.72"></script>
+<script src="assets/tree-gl.js?v=2.72"></script>
 <script>
 "use strict";
 /* ===========================================================================
@@ -1899,7 +1899,13 @@ function tryAutoplay(){
 (function initAudio(){
   const a = audio.el;
   a.src = X.audio?.src || 'assets/audio/bgm.mp3';
-  a.loop = false; a.preload = 'auto'; a.playsInline = true; a.setAttribute('playsinline','');
+  a.loop = false;
+  /* [v2.72] 音频改**流式**：原来 preload='auto' 会在页面一打开就把整首 4.87MB 拉下来，
+     和照片抢同一条带宽（实测 12 秒内已缓冲 164/249 秒 ≈ 3.2MB，而照片到 9.7 秒才下完）。
+     改成 'metadata' 后只在真正开始播放时才边下边播——160kbps 只要 20KB/s，任何可用网络都是它的好几倍。
+     代价是点播放后首次出声多等 0.2–0.5 秒，被原有的 0.5 秒音量淡入盖住。 */
+  a.preload = 'metadata';
+  a.playsInline = true; a.setAttribute('playsinline','');
   a.volume = X.audio?.volume ?? 0.5;
   /* [v2.33] 必须挂进 DOM：微信 X5 / iOS WKWebView 里游离的 Audio 对象常常不出声，
      官方示例也都是拿页面里的 <audio> 去 play */
