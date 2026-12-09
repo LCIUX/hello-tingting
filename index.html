@@ -72,6 +72,32 @@ body{
   text-shadow:0 2px 6px rgba(6,8,15,.55),0 0 16px rgba(255,214,170,.50),0 0 40px rgba(255,186,140,.28);
   pointer-events:none
 }
+/* [v2.35] 花体祝福语改用"树的配色"渐变。色值不是随手挑的：取 tree-gl.js 的 THEME.palette，
+   过同一条色调映射（color = 1 - exp(-hdr*exposure)，exposure 1.05，再 pow 1.04、转 sRGB），
+   得到屏幕上树实际的几族色——暖金 #f5eecf、粉 #f2daeb、珍珠白 #fbf9fa、深玫 #e9c3df。
+   这里把它们的饱和度提回一档（bloom 会把粒子吹到接近纯白，直接用会看着像白字），
+   拼成 暖金 → 粉 → 珍珠白 → 深玫 → 暖金 的横向渐变，跟树同一族色、又不糊成一片白。
+   注意 text-shadow 必须换成 drop-shadow：字形被 clip 成透明后，text-shadow 只会糊出暗边。 */
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  #corner{
+    background-image:linear-gradient(98deg,#ffe2a8 0%,#ffc4e6 26%,#fffdf6 52%,#f3b9de 74%,#ffe9c0 100%);
+    -webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;color:transparent;
+    text-shadow:none;
+    filter:drop-shadow(0 2px 5px rgba(6,8,15,.70)) drop-shadow(0 0 15px rgba(255,196,150,.42));
+  }
+  /* 极慢的流光：只有 20 来个字符，重绘成本可以忽略；减弱动画系统下关掉（§12.4） */
+  @media (prefers-reduced-motion:no-preference){
+    #corner{
+      background-size:210% 100%;
+      animation:cornerSheen 11s ease-in-out infinite
+    }
+    @keyframes cornerSheen{
+      0%,100%{background-position:0% 50%}
+      50%{background-position:100% 50%}
+    }
+  }
+}
 #corner.on{opacity:.92}
 #corner.hide{opacity:0}      /* 文字模式（点树炸字）里整条退场，回到树形自动淡回 */
 /* 竖屏：树几乎占满宽度，英文祝福语水平居中；纵向仍下移一档避开音符按钮 */
