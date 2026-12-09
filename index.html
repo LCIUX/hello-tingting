@@ -62,11 +62,16 @@ body{
 .scrim78{background:var(--scrim-78);border-radius:14px;padding:.55em .85em}
 
 /* 花体祝福语（两条参考片的共同点，§6.2）：不贴角，落在画面左上、圣诞树左侧空区 */
+/* [v2.38] 字重 600→700（用户："稍微加粗那么一丁点点"）。这个字体只有**一个静态 face**
+   （@font-face 里声明 600），所以 700 走浏览器合成加粗：实测墨迹像素 +5%、元素尺寸不变，
+   正好是"一丁点"。也试过 -webkit-text-stroke，哪怕 0.12px 都会给每个笔画加出一圈光晕
+   （墨迹 +36%，但那是辉光不是笔画），不适合"加粗"这个诉求，所以没采用。
+   想再粗一档就改 800，想退回就 600。 */
 #corner{
   position:fixed;z-index:6;
   left:max(calc(var(--sa-l) + 18px), 7vw);   /* 靠左但不贴角 */
   top:max(calc(var(--sa-t) + 8px), 13vh);
-  font-family:"XMasFlower",cursive;font-weight:600;font-size:var(--fs-flower);
+  font-family:"XMasFlower",cursive;font-weight:700;font-size:var(--fs-flower);
   color:var(--ink);letter-spacing:.02em;opacity:0;transition:opacity 1.2s ease;
   /* 放大后压在画布上：辉光压掉 .tshadow 的暗边，字才有"发光"而不是"贴纸" */
   text-shadow:0 2px 6px rgba(6,8,15,.55),0 0 16px rgba(255,214,170,.50),0 0 40px rgba(255,186,140,.28);
